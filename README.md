@@ -23,7 +23,7 @@ Stratus+ Windows'a Bluetooth ile bağlandığında genel bir oyun kolu olarak g�
 ## Kurulum
 
 1. Kolu Windows'un Bluetooth ayarlarından eşleştir.
-2. `stratus-bridge.exe` dosyasını aç.
+2. [Releases](https://github.com/KayaJR356/stratus-bridge/releases/latest) sayfasından `stratus-bridge.exe` dosyasını indirip aç.
 3. Sürücü istenirse **İndir ve kur** düğmesine bas ve kurulumu tamamla.
 
 Program imzasız olduğu için Windows ilk açılışta uyarı gösterebilir.
