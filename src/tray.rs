@@ -1,4 +1,5 @@
 //! Sistem tepsisi simgesi. Kendi iş parçacığında çalışır.
+use crate::i18n::{pct, tr, trf};
 use crate::shared::{battery, status, CTX};
 use crate::win::w;
 use crate::worker;
@@ -26,7 +27,7 @@ static NOTE: Mutex<Option<(String, String)>> = Mutex::new(None);
 static MAIN: AtomicU32 = AtomicU32::new(0);
 
 fn battery_text() -> String {
-    battery().map_or(String::new(), |b| format!(", pil %{b}"))
+    battery().map_or(String::new(), |b| trf(", pil {}", &[&pct(b)]))
 }
 
 unsafe fn icon(rgb: [u8; 3]) -> HICON {
@@ -83,8 +84,8 @@ unsafe fn menu(hwnd: HWND) {
     let m = CreatePopupMenu();
     AppendMenuW(m, MF_STRING | MF_GRAYED, 0, w(&format!("{}{}", status().0, battery_text())).as_ptr());
     AppendMenuW(m, MF_SEPARATOR, 0, ptr::null());
-    AppendMenuW(m, MF_STRING, 1, w("Pencereyi aç").as_ptr());
-    AppendMenuW(m, MF_STRING, 2, w("Çıkış").as_ptr());
+    AppendMenuW(m, MF_STRING, 1, w(tr("Pencereyi aç")).as_ptr());
+    AppendMenuW(m, MF_STRING, 2, w(tr("Çıkış")).as_ptr());
     SetMenuDefaultItem(m, 1, 0);
     let mut p: POINT = mem::zeroed();
     GetCursorPos(&mut p);
@@ -145,7 +146,7 @@ pub fn show_other() -> bool {
 unsafe fn closed_note(hwnd: HWND) {
     static SHOWN: AtomicBool = AtomicBool::new(false);
     if !SHOWN.swap(true, Relaxed) {
-        balloon(hwnd, "Kol çalışmaya devam ediyor", "Pencereyi açmak veya çıkmak için saatin yanındaki kol simgesini kullan.");
+        balloon(hwnd, tr("Kol çalışmaya devam ediyor"), tr("Pencereyi açmak veya çıkmak için saatin yanındaki kol simgesini kullan."));
     }
 }
 

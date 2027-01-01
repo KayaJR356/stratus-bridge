@@ -4,85 +4,90 @@
 
 # Stratus Bridge
 
-SteelSeries Stratus+ kolunu Windows'ta **Bluetooth üzerinden** Xbox kolu olarak kullan.
+**English** · [Türkçe](README.tr.md)
 
-[![Son sürüm](https://img.shields.io/github/v/release/KayaJR356/stratus-bridge?label=s%C3%BCr%C3%BCm&color=2a9d8f)](https://github.com/KayaJR356/stratus-bridge/releases/latest)
-![Windows 10 ve 11](https://img.shields.io/badge/Windows-10%20%7C%2011-4a5a63)
+Use the SteelSeries Stratus+ controller on Windows as an Xbox controller **over Bluetooth**.
 
-**[Son sürümü indir](https://github.com/KayaJR356/stratus-bridge/releases/latest/download/stratus-bridge.exe)** · [Sürüm notları](https://github.com/KayaJR356/stratus-bridge/releases) · [Hata bildir](https://github.com/KayaJR356/stratus-bridge/issues/new/choose)
+[![Latest version](https://img.shields.io/github/v/release/KayaJR356/stratus-bridge?label=version&color=2a9d8f)](https://github.com/KayaJR356/stratus-bridge/releases/latest)
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-4a5a63)
 
-<img src="docs/kol.png" width="640" alt="Kolun durumunu canlı gösteren ekran">
+**[Download the latest version](https://github.com/KayaJR356/stratus-bridge/releases/latest/download/stratus-bridge.exe)** · [Release notes](https://github.com/KayaJR356/stratus-bridge/releases) · [Report a bug](https://github.com/KayaJR356/stratus-bridge/issues/new/choose)
+
+<img src="docs/en/controller.png" width="640" alt="Screen showing the live state of the controller">
 
 </div>
 
-Stratus+ Windows'a Bluetooth ile bağlandığında genel bir oyun kolu olarak görünür ve birçok oyun onu tanımaz. Stratus Bridge kolu okur, oyunlara Xbox 360 kolu olarak iletir.
+When the Stratus+ connects to Windows over Bluetooth, it shows up as a generic game controller, and many games do not recognize it. Stratus Bridge reads the controller and passes its input to games as an Xbox 360 controller.
 
-## Özellikler
+## Features
 
-- **Tam destek:** Bütün tuşlar, kademeli tetikler, analoglar, yön tuşları ve Home
-- **Oyun profilleri:** Her oyun için ayrı tuş düzeni ve analog ayarı, oyun öne gelince kendiliğinden
-- **Analog ayarları:** Ölü bölge, tepki eğrisi, ters eksen, tetik aralığı ve kayan analoglar için kalibrasyon
-- **Bilgi:** Pil yüzdesi, düşük pil uyarısı, bağlantı ve profil bildirimleri
-- **Home kısayolları:** Ses, oynat/duraklat ve ekran görüntüsü (isteğe bağlı)
-- **Çift girişi önleme:** Gerçek kolu Steam'den ve oyunlardan gizleme (isteğe bağlı)
-- **Otomatik güncelleme:** Yeni sürümler oyunu bölmeden kurulur
+- **Full support:** All buttons, analog triggers, sticks, D-pad and Home
+- **Game profiles:** Separate button layout and stick settings for each game, applied when the game comes to the front
+- **Stick settings:** Dead zone, response curve, inverted axis, trigger range, and calibration for drifting sticks
+- **Status:** Battery percentage, low battery warning, connection and profile notifications
+- **Home shortcuts:** Volume, play/pause and screenshots (optional)
+- **No double input:** Hides the real controller from Steam and games (optional)
+- **Automatic updates:** New versions install without interrupting your game
+- **English and Turkish interface:** Follows your Windows language. You can change it under **Settings > Language**
 
-| Tuşlar | Analog ve tetik | Ayarlar |
+| Buttons | Sticks & triggers | Settings |
 |---|---|---|
-| ![Tuşlar](docs/tuslar.png) | ![Analog ve tetik](docs/analog.png) | ![Ayarlar](docs/ayarlar.png) |
+| ![Buttons](docs/en/buttons.png) | ![Sticks & triggers](docs/en/sticks.png) | ![Settings](docs/en/settings.png) |
 
-## Kurulum
+## Installation
 
-1. Kolu Windows'un Bluetooth ayarlarından eşleştir.
-2. [Releases](https://github.com/KayaJR356/stratus-bridge/releases/latest) sayfasından `stratus-bridge.exe` dosyasını indir, kalıcı bir klasöre koy ve aç. Program Files yerine kendi klasörlerinden birini seç, yoksa program kendini güncelleyemez.
-3. Sürücü istenirse **İndir ve kur** düğmesine bas ve kurulumu tamamla.
+1. Pair the controller in the Windows Bluetooth settings.
+2. Download `stratus-bridge.exe` from the [Releases](https://github.com/KayaJR356/stratus-bridge/releases/latest) page, put it in a folder where it can stay, and open it. Use one of your own folders instead of Program Files, or the app will not be able to update itself.
+3. If the app asks for a driver, press **Download and install** and finish the setup.
 
-Program imzasız olduğu için Windows ilk açılışta uyarı gösterebilir. Pencereyi kapatınca program saatin yanındaki simgede çalışmaya devam eder; tamamen kapatmak için simgeye sağ tıklayıp **Çıkış**'ı seç.
+The app is not signed, so Windows may show a warning the first time you open it. When you close the window, the app keeps running as an icon next to the clock. To close it completely, right-click the icon and choose **Quit**.
 
-### Kullanılan sürücüler
+### Drivers
 
-| Sürücü | Sürüm | Ne için |
+| Driver | Version | Purpose |
 |---|---|---|
-| [ViGEmBus](https://github.com/nefarius/ViGEmBus) | 1.22.0 | Sanal Xbox kolu (zorunlu) |
-| [HidHide](https://github.com/nefarius/HidHide) | 1.5.230 | Gerçek kolu gizleme (isteğe bağlı, yeniden başlatma gerekir) |
+| [ViGEmBus](https://github.com/nefarius/ViGEmBus) | 1.22.0 | Virtual Xbox controller (required) |
+| [HidHide](https://github.com/nefarius/HidHide) | 1.5.230 | Hides the real controller (optional, needs a restart) |
 
-İndirilen kurucunun SHA-256 değeri programdakiyle eşleşmezse kurulum başlatılmaz.
+Setup does not start if the SHA-256 of the downloaded installer does not match the one in the app.
 
-## Oyun profilleri
+To hide the real controller, turn on **Settings > Hide the real controller from other programs**.
 
-1. Oyunu aç, sonra Stratus Bridge penceresine dön.
-2. **Tuşlar** veya **Analog ve tetik** sekmesinde **Oyun ekle**'ye bas ve oyunu seç.
-3. Tuşları ve ayarları değiştir. Stratus Bridge penceresi öndeyken seçili profil denenir.
+## Game profiles
 
-Profili olmayan oyunlar **Genel** profilini kullanır.
+1. Start the game, then go back to the Stratus Bridge window.
+2. On the **Buttons** or **Sticks & triggers** tab, press **Add game** and pick the game.
+3. Change the buttons and settings. While the Stratus Bridge window is in front, the selected profile is active so you can try it.
 
-## Analog kalibrasyonu
+Games without a profile use the **General** profile.
 
-Analog dokunmadan kayıyorsa **Analog ve tetik > Kalibre et**'e bas, her iki analogu üç kez sonuna kadar itip bırak. Program merkezi yeniden ölçer ve bir ölü bölge önerir. Merkez bütün profillerde geçerlidir.
+## Stick calibration
 
-## Güncelleme
+If a stick drifts when you are not touching it, press **Sticks & triggers > Calibrate**, then push both sticks all the way and let go, three times. The app measures the center again and suggests a dead zone. The center applies to all profiles.
 
-Program yeni sürümleri [Releases](https://github.com/KayaJR356/stratus-bridge/releases) sayfasından kendisi bulur ve kurar.
+## Updates
 
-- Açılışta ve altı saatte bir denetler, yeni sürümü arka planda indirir.
-- Oyunu bölmez: pencere kapalıyken ve kol en az iki dakikadır bağlı değilken yeni sürüme geçer.
-- Beklemek istemezsen pencerede çıkan **Yeniden başlat** düğmesine bas.
-- İndirilen dosya GitHub'ın verdiği SHA-256 değeriyle ve sürüm numarasıyla doğrulanır, sonra bu bilgisayarda açılıp açılmadığı denenir. Biri başarısız olursa kurulmaz.
-- **Ayarlar > Otomatik güncelle** ile kapatabilir, **Güncellemeleri denetle** ile elle bakabilirsin.
+The app finds new versions on the [Releases](https://github.com/KayaJR356/stratus-bridge/releases) page and installs them itself.
 
-Otomatik güncelleme 0.4.0 ile geldi. Daha eski bir sürüm kullanıyorsan yenisini bir kez elle indir. 0.5.0 ve 0.5.1 bazı bilgisayarlarda açılırken çöker; bunlardan biri varsa da en yeni sürümü elle indir.
+- It checks at startup and every six hours, and downloads new versions in the background.
+- It does not interrupt your game. It switches to the new version when the window is closed and the controller has been disconnected for at least two minutes.
+- If you do not want to wait, press **Restart** when it appears in the window.
+- The download is checked against the SHA-256 from GitHub and the version number, then test-started on your PC. If any check fails, it is not installed.
+- You can turn this off with **Settings > Update automatically**, or check yourself with **Check for updates**.
 
-## Bilinen sınırlar
+Automatic updates arrived in 0.4.0. If you have an older version, download the new one manually once. Versions 0.5.0 and 0.5.1 crash at startup on some PCs. If you have one of these, download the latest version manually too.
 
-- Kolda titreşim yoktur.
-- Pil yüzdesi Windows'tan okunur. Windows kol için bu bilgiyi vermiyorsa gösterilmez.
-- ViGEmBus artık geliştirilmiyor.
-- Sıkı hile koruması olan oyunlar sanal kolları kabul etmeyebilir.
-- Yalnızca 64 bit Windows 10 ve 11 içindir.
-- Yalnızca Bluetooth bağlantısı içindir. Kol kabloyla takılınca Windows onu zaten Xbox kolu olarak tanır.
+## Known limits
 
-## Katkı
+- The controller has no vibration.
+- The battery percentage comes from Windows. If Windows does not report it for the controller, it is not shown.
+- ViGEmBus is no longer developed.
+- Games with strict anti-cheat may not accept virtual controllers.
+- Only 64-bit Windows 10 and 11 are supported.
+- The app is only for Bluetooth. When the controller is plugged in with a cable, Windows already sees it as an Xbox controller.
 
-Derleme ve sürüm yayınlama adımları [GELISTIRME.md](GELISTIRME.md) dosyasında.
+## Contributing
 
-Bu bağımsız bir projedir. SteelSeries, Microsoft veya Nefarius ile bağlantısı yoktur.
+Build and release steps are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+This is an independent project. It is not affiliated with SteelSeries, Microsoft or Nefarius.

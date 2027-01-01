@@ -55,13 +55,15 @@ pub struct Settings {
     pub notify: bool,
     /// Home tuşu kısayolları
     pub shortcuts: bool,
+    /// i18n::AUTO, TR veya EN
+    pub lang: u8,
     /// Yenilikleri en son görülen sürüm
     pub seen: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { profiles: vec![Profile::default()], center: DEFAULT_CENTER, close_to_tray: true, hide: false, auto_update: true, notify: true, shortcuts: false, seen: String::new() }
+        Settings { profiles: vec![Profile::default()], center: DEFAULT_CENTER, close_to_tray: true, hide: false, auto_update: true, notify: true, shortcuts: false, lang: 0, seen: String::new() }
     }
 }
 
@@ -101,8 +103,8 @@ impl Settings {
         let s = |n: &str, k: &Stick| format!("{n}_olu={}\n{n}_egri={}\n{n}_ters_y={}\n", k.dead, k.curve, k.invert_y as u8);
         let list = |v: &[u8]| v.iter().map(|m| m.to_string()).collect::<Vec<_>>().join(",");
         let mut t = format!(
-            "tepside_kal={}\ngizle={}\noto_guncelle={}\nbildirim={}\nkisayol={}\ngorulen={}\nmerkez={}\n",
-            self.close_to_tray as u8, self.hide as u8, self.auto_update as u8, self.notify as u8, self.shortcuts as u8, clean(&self.seen), list(&self.center)
+            "tepside_kal={}\ngizle={}\noto_guncelle={}\nbildirim={}\nkisayol={}\ndil={}\ngorulen={}\nmerkez={}\n",
+            self.close_to_tray as u8, self.hide as u8, self.auto_update as u8, self.notify as u8, self.shortcuts as u8, self.lang, clean(&self.seen), list(&self.center)
         );
         for p in &self.profiles {
             if !p.exe.is_empty() {
@@ -159,6 +161,7 @@ impl Settings {
                 "tetik_son" => p.trig_hi = n.clamp(50, 100),
                 "bildirim" => r.notify = n == 1,
                 "kisayol" => r.shortcuts = n == 1,
+                "dil" => r.lang = n.min(2) as u8,
                 "gizle" => r.hide = n == 1,
                 "oto_guncelle" => r.auto_update = n == 1,
                 "tepside_kal" => r.close_to_tray = n == 1,
@@ -205,6 +208,7 @@ mod tests {
         s.auto_update = false;
         s.notify = false;
         s.shortcuts = true;
+        s.lang = 2;
         s.seen = "0.5.2".into();
         s.center = [140, 120, 128, 127];
         let i = s.add("Yaris.EXE", " Yarış = hızlı\n ", 0);

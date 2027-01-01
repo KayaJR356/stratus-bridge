@@ -1,4 +1,5 @@
 //! ViGEmBus'ı resmî adresten indirir, doğrular ve kurucusunu başlatır.
+use crate::i18n::{tr, trf};
 use crate::shared::{set_install, state, Install, BUS_ERROR, HIDHIDE, INSTALL, NO_BUS};
 use crate::net;
 use crate::win::w;
@@ -42,9 +43,9 @@ pub fn download(which: usize, progress: impl Fn(f32)) -> Result<(PathBuf, std::f
     let pkg = &PACKAGES[which];
     let data = net::get(HOST, pkg.path, pkg.size, progress).map_err(|e| e.to_string())?;
     if !net::sha256_is(&data[..], pkg.sha256) {
-        return Err("İnen dosya doğrulanamadı, kurulum durduruldu. Tekrar dene.".into());
+        return Err(tr("İnen dosya doğrulanamadı, kurulum durduruldu. Tekrar dene.").into());
     }
-    let dir = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("Kullanıcı klasörü bulunamadı.")?).join("StratusBridge");
+    let dir = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or(tr("Kullanıcı klasörü bulunamadı."))?).join("StratusBridge");
     let path = dir.join(pkg.file);
     let write = || -> std::io::Result<()> {
         std::fs::create_dir_all(&dir)?;
@@ -52,10 +53,10 @@ pub fn download(which: usize, progress: impl Fn(f32)) -> Result<(PathBuf, std::f
         f.write_all(&data)?;
         f.sync_all()
     };
-    write().map_err(|e| format!("Dosya kaydedilemedi: {e}"))?;
-    let hold = std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(&path).map_err(|e| format!("Dosya açılamadı: {e}"))?;
+    write().map_err(|e| trf("Dosya kaydedilemedi: {}", &[&e]))?;
+    let hold = std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(&path).map_err(|e| trf("Dosya açılamadı: {}", &[&e]))?;
     if !net::sha256_is(&hold, pkg.sha256) {
-        return Err("Kaydedilen dosya doğrulanamadı, kurulum durduruldu.".into());
+        return Err(tr("Kaydedilen dosya doğrulanamadı, kurulum durduruldu.").into());
     }
     Ok((path, hold))
 }
@@ -71,8 +72,8 @@ fn launch(path: &Path) -> Result<u32, String> {
         i.nShow = SW_SHOWNORMAL;
         if ShellExecuteExW(&mut i) == 0 {
             return Err(match GetLastError() {
-                ERROR_CANCELLED => "Yönetici izni verilmedi. Kurulum için izin gerekiyor.".into(),
-                e => format!("Kurulum başlatılamadı. (kod {e})"),
+                ERROR_CANCELLED => tr("Yönetici izni verilmedi. Kurulum için izin gerekiyor.").into(),
+                e => trf("Kurulum başlatılamadı. (kod {})", &[&e]),
             });
         }
         let mut code = 0u32;
@@ -96,9 +97,9 @@ fn outcome(which: usize) -> Result<Install, String> {
     }
     if which == HIDHIDE {
         let dir = std::env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join("Nefarius Software Solutions").join("HidHide"));
-        return if dir.is_some_and(|d| d.exists()) { Ok(Install::Reboot) } else { Err("Kurulum tamamlanmadı.".into()) };
+        return if dir.is_some_and(|d| d.exists()) { Ok(Install::Reboot) } else { Err(tr("Kurulum tamamlanmadı.").into()) };
     }
-    Err("Kurulum bitti ama sürücü görünmüyor. Kurulumu iptal ettiysen tekrar dene, tamamladıysan bilgisayarı yeniden başlat.".into())
+    Err(tr("Kurulum bitti ama sürücü görünmüyor. Kurulumu iptal ettiysen tekrar dene, tamamladıysan bilgisayarı yeniden başlat.").into())
 }
 
 pub fn install(which: usize) {
@@ -118,7 +119,7 @@ pub fn install(which: usize) {
             let _ = std::fs::remove_file(&path);
             match code? {
                 1641 | 3010 => Ok(Install::Reboot),
-                1602 => Err("Kurulum iptal edildi.".to_string()),
+                1602 => Err(tr("Kurulum iptal edildi.").to_string()),
                 _ => outcome(which),
             }
         })();

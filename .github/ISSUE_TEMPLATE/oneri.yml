@@ -1,9 +1,9 @@
-name: Özellik öner
-description: Eklenmesini istediğin bir şey varsa
+name: Suggest a feature / Özellik öner
+description: Something you would like added / Eklenmesini istediğin bir şey varsa
 labels: [enhancement]
 body:
   - type: textarea
     attributes:
-      label: Ne eklensin ve ne işine yarayacak?
+      label: What should be added, and what would it help with? / Ne eklensin ve ne işine yarayacak?
     validations:
       required: true

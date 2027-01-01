@@ -1,4 +1,5 @@
 //! GitHub sürüm bilgisini okur ve karşılaştırır. Ağ ve dosya işi yoktur.
+use crate::i18n::tr;
 pub const REPO: &str = "KayaJR356/stratus-bridge";
 pub const ASSET: &str = "stratus-bridge.exe";
 pub const MAX_SIZE: u64 = 64 << 20;
@@ -44,16 +45,16 @@ pub fn version(s: &str) -> Option<Version> {
 /// Ok(None): daha yeni sürüm yok
 pub fn parse(json: &[u8], current: &str) -> Result<Option<Release>, &'static str> {
     const BAD: &str = "Sürüm bilgisi okunamadı.";
-    let v: serde_json::Value = serde_json::from_slice(json).map_err(|_| BAD)?;
-    let tag = v["tag_name"].as_str().ok_or(BAD)?;
-    let new = version(tag).ok_or(BAD)?;
-    if new <= version(current).ok_or(BAD)? {
+    let v: serde_json::Value = serde_json::from_slice(json).map_err(|_| tr(BAD))?;
+    let tag = v["tag_name"].as_str().ok_or(tr(BAD))?;
+    let new = version(tag).ok_or(tr(BAD))?;
+    if new <= version(current).ok_or(tr(BAD))? {
         return Ok(None);
     }
-    let a = v["assets"].as_array().and_then(|l| l.iter().find(|a| a["name"] == ASSET && a["state"] == "uploaded")).ok_or("Yeni sürümün dosyası henüz yüklenmemiş.")?;
-    let size = a["size"].as_u64().filter(|s| (1..=MAX_SIZE).contains(s)).ok_or(BAD)?;
+    let a = v["assets"].as_array().and_then(|l| l.iter().find(|a| a["name"] == ASSET && a["state"] == "uploaded")).ok_or(tr("Yeni sürümün dosyası henüz yüklenmemiş."))?;
+    let size = a["size"].as_u64().filter(|s| (1..=MAX_SIZE).contains(s)).ok_or(tr(BAD))?;
     let sha = a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).filter(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()));
-    let sha256 = sha.ok_or("Yeni sürümün doğrulama bilgisi yok.")?.to_lowercase();
+    let sha256 = sha.ok_or(tr("Yeni sürümün doğrulama bilgisi yok."))?.to_lowercase();
     Ok(Some(Release { tag: tag.into(), version: new, size, sha256 }))
 }
 

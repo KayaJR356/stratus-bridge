@@ -1,4 +1,5 @@
 //! Ayar ve izleme penceresi.
+use crate::i18n::{self, pct, tr, trf};
 use crate::map::{Pad, Raw, XINPUT};
 use crate::calib::{Calib, Done, DEFAULT_CENTER, ROUNDS};
 use crate::settings::{self, Profile, Settings, Stick, CURVES, MAP, SOURCES, TARGETS};
@@ -154,7 +155,7 @@ impl eframe::App for App {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 22.0;
-                for (t, name) in [(Tab::Pad, "Kol"), (Tab::Buttons, "Tuşlar"), (Tab::Analog, "Analog ve tetik"), (Tab::Options, "Ayarlar")] {
+                for (t, name) in [(Tab::Pad, tr("Kol")), (Tab::Buttons, tr("Tuşlar")), (Tab::Analog, tr("Analog ve tetik")), (Tab::Options, tr("Ayarlar"))] {
                     let on = self.tab == t;
                     let r = ui.add(Button::new(RichText::new(name).color(if on { TEXT } else { DIM })).frame(false));
                     if on {
@@ -185,6 +186,12 @@ impl eframe::App for App {
         // Değişiklik anında etkili olur; dosyaya sürükleme bitince yazılır.
         if self.s != before {
             *settings::CURRENT.lock().unwrap() = self.s.clone();
+            if self.s.lang != before.lang {
+                i18n::set(self.s.lang);
+                drop_errors();
+                platform::refresh_tray();
+                ctx.request_repaint();
+            }
             if self.s.hide != before.hide {
                 platform::sync_hide();
             }
@@ -192,7 +199,7 @@ impl eframe::App for App {
         }
         if self.dirty && !ctx.input(|i| i.pointer.any_down()) {
             self.dirty = false;
-            self.error = (!settings::save()).then_some("Ayarlar kaydedilemedi.");
+            self.error = (!settings::save()).then_some(tr("Ayarlar kaydedilemedi."));
         }
     }
 
@@ -215,25 +222,25 @@ impl App {
             ui.set_width(ui.available_width());
             match &inst {
                 Install::Downloading(p) => {
-                    ui.label("Sürücü indiriliyor");
+                    ui.label(tr("Sürücü indiriliyor"));
                     ui.add(ProgressBar::new(*p).desired_height(8.0).fill(ACCENT));
                 }
                 Install::Running => {
-                    ui.label("Kurulum açıldı");
-                    ui.label(dim("Windows izin isterse onayla ve kurulum penceresindeki adımları tamamla."));
+                    ui.label(tr("Kurulum açıldı"));
+                    ui.label(dim(tr("Windows izin isterse onayla ve kurulum penceresindeki adımları tamamla.")));
                 }
                 Install::Reboot => {
-                    ui.label("Sürücü kuruldu");
-                    ui.label(dim("Kolu kullanmak için bilgisayarı yeniden başlat."));
+                    ui.label(tr("Sürücü kuruldu"));
+                    ui.label(dim(tr("Kolu kullanmak için bilgisayarı yeniden başlat.")));
                 }
                 _ => {
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| {
-                            ui.label(RichText::new(if state() == NO_BUS { "Kolun çalışması için bir sürücü gerekiyor" } else { "Sürücü yanıt vermiyor" }).strong());
-                            ui.label(dim("ViGEmBus 1.22.0, 6 MB. Geliştiricinin GitHub sayfasından indirilir."));
+                            ui.label(RichText::new(if state() == NO_BUS { tr("Kolun çalışması için bir sürücü gerekiyor") } else { tr("Sürücü yanıt vermiyor") }).strong());
+                            ui.label(dim(tr("ViGEmBus 1.22.0, 6 MB. Geliştiricinin GitHub sayfasından indirilir.")));
                         });
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let text = if matches!(inst, Install::Failed(_)) { "Tekrar dene" } else { "İndir ve kur" };
+                            let text = if matches!(inst, Install::Failed(_)) { tr("Tekrar dene") } else { tr("İndir ve kur") };
                             if primary(ui, text).clicked() {
                                 platform::install(VIGEM);
                             }
@@ -257,18 +264,19 @@ impl App {
         if state() == WAITING {
             card(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.label("Kolu aç. İlk kez bağlıyorsan Bluetooth ayarlarından \"SteelSeries Stratus+\" cihazını ekle.");
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button("Bluetooth ayarları").clicked() {
-                            platform::open_bluetooth();
-                        }
+                // Dar pencerede yazı düğmenin altına girmesin, alt satıra geçsin
+                ui.allocate_ui_with_layout(vec2(ui.available_width(), 38.0), Layout::right_to_left(Align::Center), |ui| {
+                    if ui.button(tr("Bluetooth ayarları")).clicked() {
+                        platform::open_bluetooth();
+                    }
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        ui.add(Label::new(tr("Kolu aç. İlk kez bağlıyorsan Bluetooth ayarlarından \"SteelSeries Stratus+\" cihazını ekle.")).wrap());
                     });
                 });
             });
         } else if matches!(state(), CONNECTED | CONNECTED_SHARED) {
             let p = self.s.profile(profile_index());
-            ui.label(dim(format!("Oyunların gördüğü durum. Kullanılan profil: {}", p.name)));
+            ui.label(dim(trf("Oyunların gördüğü durum. Kullanılan profil: {}", &[&title(p)])));
         }
     }
 
@@ -277,9 +285,9 @@ impl App {
         self.profile_bar(ui);
         let p = &mut self.s.profiles[self.edit];
         ui.horizontal(|ui| {
-            ui.label(dim("Koldaki tuşun oyunda ne yapacağını seç. Bastığın tuş burada renklenir."));
+            ui.label(dim(tr("Koldaki tuşun oyunda ne yapacağını seç. Bastığın tuş burada renklenir.")));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add_enabled(p.map != MAP, Button::new("Varsayılana dön")).clicked() {
+                if ui.add_enabled(p.map != MAP, Button::new(tr("Varsayılana dön"))).clicked() {
                     p.map = MAP;
                 }
             });
@@ -292,13 +300,13 @@ impl App {
                             let (r, _) = ui.allocate_exact_size(vec2(72.0, 30.0), Sense::hover());
                             let on = pressed >> i & 1 == 1;
                             ui.painter().rect_filled(r, 6, if on { ACCENT } else { IDLE });
-                            ui.painter().text(r.center(), Align2::CENTER_CENTER, SOURCES[i], FontId::proportional(14.0), if on { ON_ACCENT } else { TEXT });
+                            ui.painter().text(r.center(), Align2::CENTER_CENTER, tr(SOURCES[i]), FontId::proportional(14.0), if on { ON_ACCENT } else { TEXT });
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 let cur = p.map[i];
-                                let text = RichText::new(TARGETS[cur as usize]).color(if cur as usize == i { TEXT } else { ACCENT });
+                                let text = RichText::new(tr(TARGETS[cur as usize])).color(if cur as usize == i { TEXT } else { ACCENT });
                                 ComboBox::from_id_salt(("hedef", i)).width(150.0).height(340.0).selected_text(text).show_ui(ui, |ui| {
                                     for (t, name) in TARGETS.iter().enumerate() {
-                                        option(ui, &mut p.map[i], t as u8, name);
+                                        option(ui, &mut p.map[i], t as u8, tr(name));
                                     }
                                 });
                             });
@@ -314,30 +322,30 @@ impl App {
         self.profile_bar(ui);
         let p = &mut self.s.profiles[self.edit];
         ui.columns(2, |c| {
-            stick_card(&mut c[0], "Sol analog", &mut p.left, raw.l, (pad.lx, pad.ly));
-            stick_card(&mut c[1], "Sağ analog", &mut p.right, raw.r, (pad.rx, pad.ry));
+            stick_card(&mut c[0], tr("Sol analog"), &mut p.left, raw.l, (pad.lx, pad.ly));
+            stick_card(&mut c[1], tr("Sağ analog"), &mut p.right, raw.r, (pad.rx, pad.ry));
         });
         card(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.columns(2, |c| {
                 let ui = &mut c[0];
-                ui.label(RichText::new("Tetikler").strong());
+                ui.label(RichText::new(tr("Tetikler")).strong());
                 for (name, v) in [("LT", pad.lt), ("RT", pad.rt)] {
                     ui.horizontal(|ui| {
                         ui.label(name);
                         ui.add(ProgressBar::new(v as f32 / 255.0).desired_height(10.0).desired_width(ui.available_width() - 50.0).fill(ACCENT));
-                        ui.label(dim(format!("%{}", v as u32 * 100 / 255)));
+                        ui.label(dim(pct(v as u32 * 100 / 255)));
                     });
                 }
                 let ui = &mut c[1];
-                percent(ui, "Başlangıç noktası", &mut p.trig_lo, 0..=45);
-                percent(ui, "Tam basılı sayılma noktası", &mut p.trig_hi, 50..=100);
+                percent(ui, tr("Başlangıç noktası"), &mut p.trig_lo, 0..=45);
+                percent(ui, tr("Tam basılı sayılma noktası"), &mut p.trig_hi, 50..=100);
             });
         });
         let d = Profile::default();
         let changed = (p.left, p.right, p.trig_lo, p.trig_hi) != (d.left, d.right, d.trig_lo, d.trig_hi);
         self.calib_card(ui, live.is_some());
-        if ui.add_enabled(changed, Button::new("Bu profili varsayılana döndür")).clicked() {
+        if ui.add_enabled(changed, Button::new(tr("Bu profili varsayılana döndür"))).clicked() {
             let p = &mut self.s.profiles[self.edit];
             (p.left, p.right, p.trig_lo, p.trig_hi) = (d.left, d.right, d.trig_lo, d.trig_hi);
         }
@@ -348,12 +356,12 @@ impl App {
         card(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.label(dim("Profil"));
+                ui.label(dim(tr("Profil")));
                 let before = self.edit;
-                ComboBox::from_id_salt("profil").width(230.0).height(340.0).selected_text(&self.s.profiles[self.edit].name).show_ui(ui, |ui| {
+                ComboBox::from_id_salt("profil").width(230.0).height(340.0).selected_text(title(&self.s.profiles[self.edit])).show_ui(ui, |ui| {
                     for (i, p) in self.s.profiles.iter().enumerate() {
                         let on = i == self.edit;
-                        if ui.selectable_label(on, RichText::new(&p.name).color(if on { ON_ACCENT } else { TEXT })).clicked() {
+                        if ui.selectable_label(on, RichText::new(title(p)).color(if on { ON_ACCENT } else { TEXT })).clicked() {
                             self.edit = i;
                         }
                     }
@@ -362,9 +370,9 @@ impl App {
                     self.confirm_delete = false;
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let menu = ui.menu_button("Oyun ekle", |ui| {
+                    let menu = ui.menu_button(tr("Oyun ekle"), |ui| {
                         ui.set_min_width(300.0);
-                        ui.label(dim("Açık programlar").small());
+                        ui.label(dim(tr("Açık programlar")).small());
                         ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                             for (exe, title) in &self.apps {
                                 let short: String = title.chars().take(38).collect();
@@ -375,13 +383,13 @@ impl App {
                                 }
                             }
                         });
-                        ui.label(dim("Oyunu göremiyorsan önce oyunu aç, sonra buraya dön.").small());
+                        ui.label(dim(tr("Oyunu göremiyorsan önce oyunu aç, sonra buraya dön.")).small());
                     });
                     if menu.response.clicked() {
                         self.apps = platform::windows();
                     }
                     if self.edit > 0 {
-                        let text = if self.confirm_delete { RichText::new("Silmek için tekrar bas").color(BAD) } else { RichText::new("Sil") };
+                        let text = if self.confirm_delete { RichText::new(tr("Silmek için tekrar bas")).color(BAD) } else { RichText::new(tr("Sil")) };
                         if ui.button(text).clicked() {
                             if self.confirm_delete {
                                 ACTIVE.store(0, std::sync::atomic::Ordering::Relaxed);
@@ -397,13 +405,13 @@ impl App {
                 });
             });
             if self.edit == 0 {
-                ui.label(dim("Kendi profili olmayan bütün oyunlarda kullanılır.").small());
+                ui.label(dim(tr("Kendi profili olmayan bütün oyunlarda kullanılır.")).small());
             } else {
                 ui.horizontal(|ui| {
-                    ui.label(dim("Ad"));
+                    ui.label(dim(tr("Ad")));
                     let p = &mut self.s.profiles[self.edit];
                     ui.add(TextEdit::singleline(&mut p.name).char_limit(60).desired_width(200.0));
-                    ui.label(dim(format!("{} öndeyken kendiliğinden kullanılır.", p.exe)).small());
+                    ui.label(dim(trf("{} öndeyken kendiliğinden kullanılır.", &[&p.exe])).small());
                 });
             }
         });
@@ -431,36 +439,36 @@ impl App {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.label(RichText::new("Analog kalibrasyonu").strong());
+                    ui.label(RichText::new(tr("Analog kalibrasyonu")).strong());
                     if let Some((c, _)) = &self.calib {
                         let [l, r] = c.progress();
-                        ui.label(format!("Her iki analogu {ROUNDS} kez sonuna kadar it ve bırak. Her bırakışta bir saniye bekle."));
-                        ui.label(RichText::new(format!("Sol {l}/{ROUNDS}     Sağ {r}/{ROUNDS}")).color(ACCENT));
+                        ui.label(trf("Her iki analogu {} kez sonuna kadar it ve bırak. Her bırakışta bir saniye bekle.", &[&ROUNDS]));
+                        ui.label(RichText::new(trf("Sol {}     Sağ {}", &[&format!("{l}/{ROUNDS}"), &format!("{r}/{ROUNDS}")])).color(ACCENT));
                     } else if let Some(d) = self.done {
-                        ui.label(format!("Merkez ayarlandı. Önerilen ölü bölge: sol %{}, sağ %{}", d.dead[0], d.dead[1]));
+                        ui.label(trf("Merkez ayarlandı. Önerilen ölü bölge: sol {}, sağ {}", &[&pct(d.dead[0]), &pct(d.dead[1])]));
                     } else {
-                        ui.label(dim("Analog dokunmadan kayıyorsa merkezini yeniden ölçer. Bütün profillerde geçerlidir.").small());
+                        ui.label(dim(tr("Analog dokunmadan kayıyorsa merkezini yeniden ölçer. Bütün profillerde geçerlidir.")).small());
                     }
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if self.calib.is_some() {
-                        if ui.button("Vazgeç").clicked() {
+                        if ui.button(tr("Vazgeç")).clicked() {
                             self.calib = None;
                         }
                     } else if let Some(d) = self.done {
-                        if primary(ui, "Uygula").clicked() {
+                        if primary(ui, tr("Uygula")).clicked() {
                             let p = &mut self.s.profiles[self.edit];
                             (p.left.dead, p.right.dead) = (d.dead[0], d.dead[1]);
                             self.done = None;
                         }
-                        if ui.button("Kapat").clicked() {
+                        if ui.button(tr("Kapat")).clicked() {
                             self.done = None;
                         }
                     } else {
-                        if ui.add_enabled(connected, Button::new("Kalibre et")).on_disabled_hover_text("Önce kolu bağla").clicked() {
+                        if ui.add_enabled(connected, Button::new(tr("Kalibre et"))).on_disabled_hover_text(tr("Önce kolu bağla")).clicked() {
                             self.calib = Some((Calib::default(), std::time::Instant::now()));
                         }
-                        if self.s.center != DEFAULT_CENTER && ui.button("Sıfırla").clicked() {
+                        if self.s.center != DEFAULT_CENTER && ui.button(tr("Sıfırla")).clicked() {
                             self.s.center = DEFAULT_CENTER;
                         }
                     }
@@ -473,16 +481,28 @@ impl App {
         card(ui, |ui| {
             ui.set_width(ui.available_width());
             let mut on = self.autostart;
-            if toggle(ui, &mut on, "Windows ile başlat", "Pencere açılmadan, saatin yanında başlar.") {
-                self.error = (!platform::set_autostart(on)).then_some("Başlangıç ayarı değiştirilemedi.");
+            if toggle(ui, &mut on, tr("Windows ile başlat"), tr("Pencere açılmadan, saatin yanında başlar.")) {
+                self.error = (!platform::set_autostart(on)).then_some(tr("Başlangıç ayarı değiştirilemedi."));
                 self.autostart = platform::autostart();
             }
             ui.add_space(6.0);
-            toggle(ui, &mut self.s.close_to_tray, "Pencere kapanınca çalışmaya devam et", "Kapalıysa pencereyi kapatmak programı da kapatır ve kol oyunda çalışmaz.");
+            toggle(ui, &mut self.s.close_to_tray, tr("Pencere kapanınca çalışmaya devam et"), tr("Kapalıysa pencereyi kapatmak programı da kapatır ve kol oyunda çalışmaz."));
             ui.add_space(6.0);
-            toggle(ui, &mut self.s.notify, "Bildirimler", "Kol bağlanınca, kopunca ve oyun profili devreye girince haber verir.");
+            toggle(ui, &mut self.s.notify, tr("Bildirimler"), tr("Kol bağlanınca, kopunca ve oyun profili devreye girince haber verir."));
             ui.add_space(6.0);
-            toggle(ui, &mut self.s.shortcuts, "Home kısayolları", "Home basılıyken: yukarı/aşağı ses, sol sessiz, sağ oynat/duraklat, X ekran görüntüsü.");
+            toggle(ui, &mut self.s.shortcuts, tr("Home kısayolları"), tr("Home basılıyken: yukarı/aşağı ses, sol sessiz, sağ oynat/duraklat, X ekran görüntüsü."));
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(tr("Dil"));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let names = [tr("Otomatik"), i18n::NAMES[0], i18n::NAMES[1]];
+                    ComboBox::from_id_salt("dil").width(140.0).selected_text(names[self.s.lang as usize]).show_ui(ui, |ui| {
+                        for (i, n) in names.iter().enumerate() {
+                            option(ui, &mut self.s.lang, i as u8, n);
+                        }
+                    });
+                });
+            });
             if let Some(e) = self.error {
                 ui.label(RichText::new(e).color(BAD));
             }
@@ -497,38 +517,42 @@ impl App {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(b));
                 });
             };
-            row(ui, "Sürücü (ViGEmBus)", match state() {
-                NO_BUS => "Kurulu değil",
-                BUS_ERROR => "Yanıt vermiyor",
-                STARTING => "Denetleniyor",
-                _ => "Çalışıyor",
+            row(ui, tr("Sürücü (ViGEmBus)"), match state() {
+                NO_BUS => tr("Kurulu değil"),
+                BUS_ERROR => tr("Yanıt vermiyor"),
+                STARTING => tr("Denetleniyor"),
+                _ => tr("Çalışıyor"),
             });
             let b = match (battery(), state()) {
-                (Some(b), _) => format!("%{b}"),
-                (None, CONNECTED | CONNECTED_SHARED) => "Windows bu kol için bilgi vermiyor".into(),
-                _ => "Kol bağlı değil".into(),
+                (Some(b), _) => pct(b),
+                (None, CONNECTED | CONNECTED_SHARED) => tr("Windows bu kol için bilgi vermiyor").into(),
+                _ => tr("Kol bağlı değil").into(),
             };
-            row(ui, "Pil", &b);
+            row(ui, tr("Pil"), &b);
         });
     }
 
     /// Güncellemeden sonra, "Tamam" denene kadar görünür.
     fn news(&mut self, ui: &mut Ui) {
-        const NOTES: &str = include_str!(concat!("../notlar/v", env!("CARGO_PKG_VERSION"), ".md"));
+        let notes = if i18n::english() {
+            include_str!(concat!("../notlar/en/v", env!("CARGO_PKG_VERSION"), ".md"))
+        } else {
+            include_str!(concat!("../notlar/v", env!("CARGO_PKG_VERSION"), ".md"))
+        };
         if self.s.seen == env!("CARGO_PKG_VERSION") {
             return;
         }
         card(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("{} sürümüne güncellendi", env!("CARGO_PKG_VERSION"))).strong());
+                ui.label(RichText::new(trf("{} sürümüne güncellendi", &[&env!("CARGO_PKG_VERSION")])).strong());
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if primary(ui, "Tamam").clicked() {
+                    if primary(ui, tr("Tamam")).clicked() {
                         self.s.seen = env!("CARGO_PKG_VERSION").into();
                     }
                 });
             });
-            for l in NOTES.lines().filter_map(|l| l.strip_prefix("- ")) {
+            for l in notes.lines().filter_map(|l| l.strip_prefix("- ")) {
                 let l = l.replace(['*', '`'], "");
                 ui.horizontal_top(|ui| {
                     ui.label(RichText::new("•").color(ACCENT));
@@ -543,24 +567,24 @@ impl App {
         let u = UPDATE.lock().unwrap().clone();
         card(ui, |ui| {
             ui.set_width(ui.available_width());
-            toggle(ui, &mut self.s.auto_update, "Otomatik güncelle", "Yeni sürüm arka planda iner; pencere ve kol kapalıyken kurulur.");
+            toggle(ui, &mut self.s.auto_update, tr("Otomatik güncelle"), tr("Yeni sürüm arka planda iner; pencere ve kol kapalıyken kurulur."));
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.label(format!("Sürüm {}", env!("CARGO_PKG_VERSION")));
+                    ui.label(trf("Sürüm {}", &[&env!("CARGO_PKG_VERSION")]));
                     let text = match &u {
-                        Update::Checking => "Denetleniyor",
-                        Update::Latest => "En yeni sürümü kullanıyorsun",
-                        Update::Downloading(_) => "Yeni sürüm indiriliyor",
-                        Update::Ready(_) => "Yeni sürüm hazır",
-                        Update::Idle | Update::Failed(_) => "GitHub'daki sürümle karşılaştırılır",
+                        Update::Checking => tr("Denetleniyor"),
+                        Update::Latest => tr("En yeni sürümü kullanıyorsun"),
+                        Update::Downloading(_) => tr("Yeni sürüm indiriliyor"),
+                        Update::Ready(_) => tr("Yeni sürüm hazır"),
+                        Update::Idle | Update::Failed(_) => tr("GitHub'daki sürümle karşılaştırılır"),
                     };
                     ui.label(dim(text).small());
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let busy = matches!(u, Update::Checking | Update::Downloading(_) | Update::Ready(_));
-                    if ui.add_enabled(!busy, Button::new("Güncellemeleri denetle")).clicked() {
+                    if ui.add_enabled(!busy, Button::new(tr("Güncellemeleri denetle"))).clicked() {
                         platform::check_update();
                     }
                 });
@@ -586,27 +610,27 @@ impl App {
             ui.set_width(ui.available_width());
             match &inst {
                 Install::Downloading(p) => {
-                    ui.label("HidHide indiriliyor");
+                    ui.label(tr("HidHide indiriliyor"));
                     ui.add(ProgressBar::new(*p).desired_height(8.0).fill(ACCENT));
                 }
                 Install::Running => {
-                    ui.label("Kurulum açıldı");
-                    ui.label(dim("Açık işlerini kaydet; kurulum bilgisayarı yeniden başlatmak isteyebilir."));
+                    ui.label(tr("Kurulum açıldı"));
+                    ui.label(dim(tr("Açık işlerini kaydet; kurulum bilgisayarı yeniden başlatmak isteyebilir.")));
                 }
                 _ if h == H_NONE && inst == Install::Reboot => {
-                    ui.label("HidHide kuruldu");
-                    ui.label(dim("Gizlemenin başlaması için bilgisayarı yeniden başlat."));
+                    ui.label(tr("HidHide kuruldu"));
+                    ui.label(dim(tr("Gizlemenin başlaması için bilgisayarı yeniden başlat.")));
                 }
                 _ if h == H_NONE => {
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = 2.0;
-                            ui.label(TITLE);
-                            ui.label(dim(HELP).small());
-                            ui.label(dim("HidHide 1.5.230 gerekir, 8 MB. Kurulumdan sonra bilgisayar yeniden başlatılır.").small());
+                            ui.label(tr(TITLE));
+                            ui.label(dim(tr(HELP)).small());
+                            ui.label(dim(tr("HidHide 1.5.230 gerekir, 8 MB. Kurulumdan sonra bilgisayar yeniden başlatılır.")).small());
                         });
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if primary(ui, if matches!(inst, Install::Failed(_)) { "Tekrar dene" } else { "İndir ve kur" }).clicked() {
+                            if primary(ui, if matches!(inst, Install::Failed(_)) { tr("Tekrar dene") } else { tr("İndir ve kur") }).clicked() {
                                 self.s.hide = true;
                                 platform::install(HIDHIDE);
                             }
@@ -617,13 +641,13 @@ impl App {
                     }
                 }
                 _ => {
-                    toggle(ui, &mut self.s.hide, TITLE, HELP);
+                    toggle(ui, &mut self.s.hide, tr(TITLE), tr(HELP));
                     if self.s.hide {
                         let (text, color) = match h {
-                            H_ACTIVE => ("Etkin", ACCENT),
-                            H_RECONNECT => ("Kolu bir kez kapatıp aç. Steam açıksa onu da yeniden başlat.", TEXT),
-                            H_BUSY => ("HidHide yanıt vermedi. HidHide penceresi açıksa kapat, sonra kolu kapatıp aç.", BAD),
-                            _ => ("Kol bağlanınca etkinleşir", DIM),
+                            H_ACTIVE => (tr("Etkin"), ACCENT),
+                            H_RECONNECT => (tr("Kolu bir kez kapatıp aç. Steam açıksa onu da yeniden başlat."), TEXT),
+                            H_BUSY => (tr("HidHide yanıt vermedi. HidHide penceresi açıksa kapat, sonra kolu kapatıp aç."), BAD),
+                            _ => (tr("Kol bağlanınca etkinleşir"), DIM),
                         };
                         ui.label(RichText::new(text).color(color));
                     }
@@ -636,7 +660,7 @@ impl App {
 /// Pil simgesi ve yüzdesi (sağdan sola dizilir)
 fn battery_icon(ui: &mut Ui, b: u32) {
     let color = if b <= 15 { BAD } else { TEXT };
-    ui.label(RichText::new(format!("%{b}")).color(color));
+    ui.label(RichText::new(pct(b)).color(color));
     let (r, _) = ui.allocate_exact_size(vec2(25.0, 12.0), Sense::hover());
     let p = ui.painter();
     let body = Rect::from_min_size(r.min, vec2(22.0, 12.0));
@@ -653,17 +677,22 @@ fn update_banner(ui: &mut Ui) {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                ui.label(RichText::new(format!("Stratus Bridge {v} hazır")).strong());
-                ui.label(dim("Kol birkaç saniye kopar, sonra kendiliğinden bağlanır."));
+                ui.label(RichText::new(trf("Stratus Bridge {} hazır", &[&v])).strong());
+                ui.label(dim(tr("Kol birkaç saniye kopar, sonra kendiliğinden bağlanır.")));
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if primary(ui, "Yeniden başlat").clicked() {
+                if primary(ui, tr("Yeniden başlat")).clicked() {
                     platform::restart();
                 }
             });
         });
     });
     ui.add_space(4.0);
+}
+
+/// Profilin görünen adı; Genel'in adı dile göre değişir
+fn title(p: &Profile) -> String {
+    if p.exe.is_empty() { tr("Genel").into() } else { p.name.clone() }
 }
 
 fn option(ui: &mut Ui, cur: &mut u8, v: u8, name: &str) {
@@ -705,7 +734,7 @@ fn percent(ui: &mut Ui, name: &str, v: &mut u32, range: std::ops::RangeInclusive
     ui.horizontal(|ui| {
         ui.spacing_mut().slider_width = ui.available_width() - 60.0;
         ui.add(Slider::new(v, range).show_value(false));
-        ui.label(format!("%{v}"));
+        ui.label(pct(*v));
     });
 }
 
@@ -725,19 +754,19 @@ fn stick_card(ui: &mut Ui, name: &str, s: &mut Stick, raw: (f32, f32), out: (i16
         };
         p.circle_stroke(at(raw.0, raw.1), 5.0, Stroke::new(1.5_f32, DIM));
         p.circle_filled(at(out.0 as f32 / 32767.0, out.1 as f32 / 32767.0), 5.0, ACCENT);
-        percent(ui, "Ölü bölge", &mut s.dead, 0..=40);
-        ui.label(dim("Tepki"));
+        percent(ui, tr("Ölü bölge"), &mut s.dead, 0..=40);
+        ui.label(dim(tr("Tepki")));
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             for (i, n) in CURVES.iter().enumerate() {
                 let on = s.curve as usize == i;
-                let b = Button::new(RichText::new(*n).color(if on { ON_ACCENT } else { TEXT })).fill(if on { ACCENT } else { IDLE });
+                let b = Button::new(RichText::new(tr(n)).color(if on { ON_ACCENT } else { TEXT })).fill(if on { ACCENT } else { IDLE });
                 if ui.add(b).clicked() {
                     s.curve = i as u8;
                 }
             }
         });
-        toggle(ui, &mut s.invert_y, "Dikey ekseni ters çevir", "Yukarı itince aşağı gider.");
+        toggle(ui, &mut s.invert_y, tr("Dikey ekseni ters çevir"), tr("Yukarı itince aşağı gider."));
     });
 }
 
@@ -820,6 +849,7 @@ mod platform {
     pub fn sync_hide() {
         std::thread::spawn(crate::hidhide::sync);
     }
+    pub use crate::tray::refresh as refresh_tray;
     pub use crate::watch::windows;
     pub use crate::win::{autostart, open_bluetooth, set_autostart};
 }
@@ -827,6 +857,7 @@ mod platform {
 mod platform {
     pub fn install(_: usize) {}
     pub fn sync_hide() {}
+    pub fn refresh_tray() {}
     pub fn windows() -> Vec<(String, String)> {
         vec![("yaris.exe".into(), "Yarış oyunu".into())]
     }

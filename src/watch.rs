@@ -1,4 +1,5 @@
 //! Öndeki oyunu ve kolun pilini izler.
+use crate::i18n::{pct, tr, trf};
 use crate::chord::{Link, Note, ProfileNote};
 use crate::shared::*;
 use crate::{hidhide, settings, tray};
@@ -141,7 +142,7 @@ pub fn start() {
                 match b {
                     Some(v) if v <= 15 && !warned => {
                         warned = true;
-                        tray::note(format!("Kolun pili %{v}"), "Kolu yakında şarj et.");
+                        tray::note(trf("Kolun pili {}", &[&pct(v)]), tr("Kolu yakında şarj et."));
                     }
                     Some(v) if v >= 25 => warned = false,
                     _ => {}
@@ -153,18 +154,17 @@ pub fn start() {
             if !own && connected && profile.tick(p) {
                 let s = settings::CURRENT.lock().unwrap();
                 if s.notify {
-                    tray::note(format!("{} profili etkin", s.profile(p).name), "Tuşlar ve ayarlar bu oyuna göre değişti.");
+                    tray::note(trf("{} profili etkin", &[&s.profile(p).name]), tr("Tuşlar ve ayarlar bu oyuna göre değişti."));
                 }
             }
             let note = link.tick(matches!(state(), CONNECTED | CONNECTED_SHARED), crate::shared::battery());
             // Pencere öndeyken durum zaten ekranda
             if let Some(n) = note.filter(|_| !own && settings::CURRENT.lock().unwrap().notify) {
-                let b = |p: &str, v: Option<u32>| v.map_or(String::new(), |v| format!("{p} %{v}"));
                 match n {
                     // Düşük pil uyarısının üstüne yazma
                     Note::Connected(Some(v)) if v <= 15 => {}
-                    Note::Connected(v) => tray::note(format!("Kol bağlandı{}", b(", pil", v)), "Kullanıma hazır."),
-                    Note::Lost(v) => tray::note("Kolun bağlantısı koptu".into(), &format!("Kol kapandı veya uzaklaştı.{}", b(" Son pil", v))),
+                    Note::Connected(v) => tray::note(trf("Kol bağlandı{}", &[&v.map_or(String::new(), |v| trf(", pil {}", &[&pct(v)]))]), tr("Kullanıma hazır.")),
+                    Note::Lost(v) => tray::note(tr("Kolun bağlantısı koptu").into(), &trf("Kol kapandı veya uzaklaştı.{}", &[&v.map_or(String::new(), |v| trf(" Son pil {}.", &[&pct(v)]))])),
                 }
             }
             std::thread::sleep(Duration::from_secs(1));

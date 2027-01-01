@@ -43,10 +43,12 @@ jobs:
             echo "yeni=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [ ! -s "notlar/v$v.md" ]; then
-            echo "::error::notlar/v$v.md yok. Sürüm notunu ekle."
-            exit 1
-          fi
+          for n in "notlar/en/v$v.md" "notlar/v$v.md"; do
+            if [ ! -s "$n" ]; then
+              echo "::error::$n yok. Sürüm notunu ekle."
+              exit 1
+            fi
+          done
           echo "v=$v" >> "$GITHUB_OUTPUT"
           echo "yeni=true" >> "$GITHUB_OUTPUT"
       - name: Araçlar
@@ -122,4 +124,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ needs.derle.outputs.v }}
-        run: gh release create "v$V" stratus-bridge.exe --target "$COMMIT" --title "Stratus Bridge $V" --notes-file "notlar/v$V.md" --latest
+        run: |
+          # Önce İngilizce, sonra Türkçe not
+          { cat "notlar/en/v$V.md"; printf '\n\n---\n\n'; cat "notlar/v$V.md"; } > notlar.md
+          gh release create "v$V" stratus-bridge.exe --target "$COMMIT" --title "Stratus Bridge $V" --notes-file notlar.md --latest

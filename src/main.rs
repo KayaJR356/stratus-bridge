@@ -5,6 +5,7 @@ mod calib;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod chord;
 mod gui;
+mod i18n;
 mod map;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod release;
@@ -56,6 +57,7 @@ fn main() {
         }
     }));
     settings::load(std::env::args().any(|a| a == "--guncellendi"));
+    i18n::set(settings::get().lang);
     hidhide::sync();
     if win::autostart() {
         win::set_autostart(true); // exe taşındıysa yolu günceller
@@ -73,7 +75,7 @@ fn main() {
         tray::wait_open(&rx);
         if let Err(e) = gui::run() {
             *shared::CTX.lock().unwrap() = None;
-            win::message(&format!("Pencere açılamadı, ama kol çalışmaya devam ediyor.\n\n{e}"));
+            win::message(&i18n::trf("Pencere açılamadı, ama kol çalışmaya devam ediyor.\n\n{}", &[&e]));
             continue;
         }
         if !settings::get().close_to_tray {
@@ -89,13 +91,16 @@ fn main() {
 fn main() {
     use std::sync::atomic::Ordering::Relaxed;
     let a: Vec<String> = std::env::args().collect();
+    let lang = if std::env::var("DIL").is_ok_and(|d| d == "en") { 2 } else { i18n::TR };
+    i18n::set(lang);
+    settings::CURRENT.lock().unwrap().lang = lang;
     shared::STATE.store(a.get(1).and_then(|s| s.parse().ok()).unwrap_or(shared::CONNECTED), Relaxed);
     if shared::state() == shared::CONNECTED {
         let raw = map::read(&[0xC4, 0xD8, 0x30, 0x60, 0x90, 0xB0, 0x20, 0x41, 0x00, 0x02, 0], &calib::DEFAULT_CENTER).unwrap();
         *shared::LIVE.lock().unwrap() = Some((raw, map::apply(&raw, &settings::Profile::default())));
         shared::BATTERY.store(80, Relaxed);
         let mut s = settings::CURRENT.lock().unwrap();
-        s.add("yaris.exe", "Yarış oyunu", 0);
+        s.add("yaris.exe", if i18n::english() { "Racing game" } else { "Yarış oyunu" }, 0);
         s.seen = release::CURRENT.into();
     }
     if let Some(h) = a.get(3).and_then(|s| s.parse().ok()) {
@@ -105,7 +110,7 @@ fn main() {
     match a.get(4).map(|s| s.as_str()) {
         Some("hazir") => shared::set_update(shared::Update::Ready("0.5.0".into())),
         Some("iniyor") => shared::set_update(shared::Update::Downloading(0.6)),
-        Some("hata") => shared::set_update(shared::Update::Failed("Bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene. (kod 12029)".into())),
+        Some("hata") => shared::set_update(shared::Update::Failed(i18n::trf("Bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene. (kod {})", &[&12029]))),
         _ => {}
     }
     if a.get(4).is_some_and(|s| s == "profil") {

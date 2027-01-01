@@ -1,17 +1,17 @@
-name: Hata bildir
-description: Bir şey çalışmıyorsa
+name: Report a bug / Hata bildir
+description: Something does not work / Bir şey çalışmıyorsa
 labels: [bug]
 body:
   - type: textarea
     attributes:
-      label: Ne oldu?
-      description: Ne yaptın, ne bekliyordun, ne gördün?
+      label: What happened? / Ne oldu?
+      description: What did you do, what did you expect, what did you see? / Ne yaptın, ne bekliyordun, ne gördün?
     validations:
       required: true
   - type: input
     attributes:
-      label: Stratus Bridge sürümü
-      description: Ayarlar sekmesinde yazar
+      label: Stratus Bridge version / sürümü
+      description: Shown on the Settings tab / Ayarlar sekmesinde yazar
     validations:
       required: true
   - type: dropdown
@@ -22,5 +22,5 @@ body:
       required: true
   - type: input
     attributes:
-      label: Oyun
-      description: Sorun bir oyundaysa adı
+      label: Game / Oyun
+      description: Its name, if the problem is in a game / Sorun bir oyundaysa adı
