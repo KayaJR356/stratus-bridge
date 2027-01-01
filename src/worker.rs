@@ -35,8 +35,17 @@ pub fn run(changed: impl Fn()) {
         for i in 0u32.. {
             let t = i as f32 * 0.05;
             let b = [0xC4, (128.0 + 120.0 * t.cos()) as u8, (127.0 + 120.0 * t.sin()) as u8, 128, 127, i as u8, 0, 1 << (i / 60 % 2), 0, 0, 0];
-            let raw = map::read(&b).unwrap();
-            *LIVE.lock().unwrap() = Some((raw, map::apply(&raw, &settings::get())));
+            // Kaymış analog denemesi: 2 saniyede bir it ve farklı yerlere bırak
+            let b = if std::env::var_os("STRATUS_KAYMA").is_some() {
+                let (n, ph) = (i / 285, i % 285);
+                let (x, y) = if ph < 70 { (255, 127) } else { (138 + (n % 3 * 4) as u8, 120) };
+                [0xC4, x, y, if ph < 70 { 0 } else { 128 }, 127, 0, 0, 0, 0, 0, 0]
+            } else {
+                b
+            };
+            let s = settings::get();
+            let raw = map::read(&b, &s.center).unwrap();
+            *LIVE.lock().unwrap() = Some((raw, map::apply(&raw, s.profile(profile_index()))));
             repaint();
             sleep(Duration::from_millis(7));
         }
@@ -72,8 +81,11 @@ pub fn run(changed: impl Fn()) {
         let mut buf = [0u8; map::REPORT_LEN];
         let mut bus_ok = true;
         while let Some(n) = dev.read(&mut buf) {
-            let Some(raw) = map::read(&buf[..n]) else { continue };
-            let pad = map::apply(&raw, &settings::get());
+            let (raw, pad) = {
+                let s = settings::CURRENT.lock().unwrap();
+                let Some(raw) = map::read(&buf[..n], &s.center) else { continue };
+                (raw, map::apply(&raw, s.profile(profile_index())))
+            };
             if target.as_mut().unwrap().update(&gamepad(pad)).is_err() {
                 bus_ok = false;
                 break;

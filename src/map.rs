@@ -1,6 +1,6 @@
 //! Stratus+ Bluetooth raporu -> Xbox 360 düzeni.
 //! Rapor: C4 X Y Z Rz LT RT tuşlar(1-8) tuşlar(9-15) yön -
-use crate::settings::{Settings, Stick, T_LT, T_RT};
+use crate::settings::{Profile, Stick, T_LT, T_RT};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Pad {
@@ -23,6 +23,8 @@ pub struct Raw {
     /// -1..1, yukarı pozitif
     pub l: (f32, f32),
     pub r: (f32, f32),
+    /// Kalibrasyon için ham analog değerleri
+    pub axes: [u8; 4],
 }
 
 pub const REPORT_ID: u8 = 0xC4;
@@ -36,7 +38,7 @@ pub const XINPUT: [u16; 15] = [
     0x1000, 0x2000, 0x4000, 0x8000, 0x0100, 0x0200, 0x0020, 0x0010, 0x0400, 0x0040, 0x0080, 0x0001, 0x0002, 0x0004, 0x0008,
 ];
 
-pub fn read(r: &[u8]) -> Option<Raw> {
+pub fn read(r: &[u8], center: &[u8; 4]) -> Option<Raw> {
     if r.len() < REPORT_LEN || r[0] != REPORT_ID {
         return None;
     }
@@ -57,10 +59,10 @@ pub fn read(r: &[u8]) -> Option<Raw> {
         8 => U | L,
         _ => 0,
     };
-    // Dinlenme noktası X=128, Y=127
-    let x = |v: u8| ((v as f32 - 128.0) / 127.0).max(-1.0);
-    let y = |v: u8| ((127.0 - v as f32) / 127.0).max(-1.0);
-    Some(Raw { pressed, lt: r[5], rt: r[6], l: (x(r[1]), y(r[2])), r: (x(r[3]), y(r[4])) })
+    // Merkezin iki yanı ayrı ölçeklenir: merkez kaymış olsa da uçlar tam değere ulaşır
+    let x = |v: u8, c: u8| (v as f32 - c as f32) / if v > c { 255.0 - c as f32 } else { c as f32 };
+    let y = |v: u8, c: u8| -x(v, c);
+    Some(Raw { pressed, lt: r[5], rt: r[6], l: (x(r[1], center[0]), y(r[2], center[1])), r: (x(r[3], center[2]), y(r[4], center[3])), axes: [r[1], r[2], r[3], r[4]] })
 }
 
 fn stick((x, y): (f32, f32), s: &Stick) -> (i16, i16) {
@@ -78,12 +80,12 @@ fn stick((x, y): (f32, f32), s: &Stick) -> (i16, i16) {
     (out(x), out(if s.invert_y { -y } else { y }))
 }
 
-fn trigger(v: u8, s: &Settings) -> u8 {
+fn trigger(v: u8, s: &Profile) -> u8 {
     let (lo, hi) = (s.trig_lo as f32 * 2.55, s.trig_hi as f32 * 2.55);
     (((v as f32 - lo) / (hi - lo).max(1.0)).clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
-pub fn apply(r: &Raw, s: &Settings) -> Pad {
+pub fn apply(r: &Raw, s: &Profile) -> Pad {
     let (lx, ly) = stick(r.l, &s.left);
     let (rx, ry) = stick(r.r, &s.right);
     let mut p = Pad { buttons: 0, lt: trigger(r.lt, s), rt: trigger(r.rt, s), lx, ly, rx, ry };
@@ -101,13 +103,13 @@ pub fn apply(r: &Raw, s: &Settings) -> Pad {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::DEFAULT;
-    fn with(s: &str, c: &Settings) -> Pad {
+    use crate::calib::DEFAULT_CENTER as C;
+    fn with(s: &str, c: &Profile) -> Pad {
         let v: Vec<u8> = s.split(' ').map(|x| u8::from_str_radix(x, 16).unwrap()).collect();
-        apply(&read(&v).unwrap(), c)
+        apply(&read(&v, &C).unwrap(), c)
     }
     fn d(s: &str) -> Pad {
-        with(s, &DEFAULT)
+        with(s, &Profile::default())
     }
     // Aşağıdaki raporlar gerçek kolun test kaydından alınmıştır.
     #[test]
@@ -127,9 +129,9 @@ mod tests {
         assert_eq!(d("C4 80 7F 80 7F 36 00 00 01 00 00"), Pad { lt: 0x36, ..Default::default() });
         assert_eq!(d("C4 80 7F 80 7F 00 43 00 02 00 00"), Pad { rt: 0x43, ..Default::default() });
         for v in 0..=255 {
-            assert_eq!(trigger(v, &DEFAULT), v);
+            assert_eq!(trigger(v, &Profile::default()), v);
         }
-        let c = Settings { trig_lo: 20, trig_hi: 60, ..DEFAULT };
+        let c = Profile { trig_lo: 20, trig_hi: 60, ..Default::default() };
         assert_eq!((trigger(51, &c), trigger(102, &c), trigger(153, &c), trigger(255, &c)), (0, 128, 255, 255));
     }
     #[test]
@@ -156,7 +158,7 @@ mod tests {
     }
     #[test]
     fn remap_and_invert() {
-        let mut c = DEFAULT;
+        let mut c = Profile::default();
         c.map[0] = T_RT;
         c.map[1] = 0;
         c.map[2] = 17;
@@ -167,7 +169,14 @@ mod tests {
         assert!(with("C4 80 00 80 7F 00 00 00 00 00 00", &c).ly < -32000);
     }
     #[test]
+    fn calibrated_center() {
+        let c = [150, 110, 128, 127];
+        let p = |x, y| apply(&read(&[0xC4, x, y, 128, 127, 0, 0, 0, 0, 0, 0], &c).unwrap(), &Profile::default());
+        assert_eq!(p(150, 110), Pad::default());
+        assert_eq!((p(255, 110).lx, p(0, 110).lx, p(150, 0).ly, p(150, 255).ly), (32767, -32767, 32767, -32767));
+    }
+    #[test]
     fn rejects_other() {
-        assert!(read(&[0xB5; 11]).is_none() && read(&[0xC4; 5]).is_none());
+        assert!(read(&[0xB5; 11], &C).is_none() && read(&[0xC4; 5], &C).is_none());
     }
 }

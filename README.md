@@ -10,8 +10,11 @@ Stratus+ Windows'a Bluetooth ile bağlandığında genel bir oyun kolu olarak g�
 
 - Bütün tuşlar, kademeli tetikler, analoglar, yön tuşları ve Home
 - Kolun durumunu canlı gösteren ekran
+- Her oyun için ayrı profil; oyun öne gelince kendiliğinden kullanılır
 - Tuşlara farklı görev atama
 - Ölü bölge, tepki eğrisi, ters eksen ve tetik aralığı ayarı
+- Kayan analoglar için kalibrasyon
+- Pil göstergesi ve düşük pil uyarısı
 - Windows ile başlatma ve arka planda çalışma
 - Gerçek kolu diğer programlardan gizleme (HidHide ile, isteğe bağlı)
 - Gerekli sürücüleri geliştiricisinin sayfasından indirip doğrulama
@@ -38,6 +41,18 @@ Program imzasız olduğu için Windows ilk açılışta uyarı gösterebilir. Pe
 
 İndirilen kurucunun SHA-256 değeri programdakiyle eşleşmezse kurulum başlatılmaz.
 
+## Oyun profilleri
+
+1. Oyunu aç, sonra Stratus Bridge penceresine dön.
+2. **Tuşlar** veya **Analog ve tetik** sekmesinde **Oyun ekle**'ye bas ve oyunu seç.
+3. Tuşları ve ayarları değiştir. Stratus Bridge penceresi öndeyken seçili profil denenir.
+
+Profili olmayan oyunlar **Genel** profilini kullanır.
+
+## Analog kalibrasyonu
+
+Analog dokunmadan kayıyorsa **Analog ve tetik > Kalibre et**'e bas, her iki analogu üç kez sonuna kadar itip bırak. Program merkezi yeniden ölçer ve bir ölü bölge önerir. Merkez bütün profillerde geçerlidir.
+
 ## Güncelleme
 
 Program yeni sürümleri [Releases](https://github.com/KayaJR356/stratus-bridge/releases) sayfasından kendisi bulur ve kurar.
@@ -53,6 +68,7 @@ Otomatik güncelleme 0.4.0 ile geldi. Daha eski bir sürüm kullanıyorsan yenis
 ## Bilinen sınırlar
 
 - Kolda titreşim yoktur.
+- Pil yüzdesi Windows'tan okunur. Windows kol için bu bilgiyi vermiyorsa gösterilmez.
 - ViGEmBus artık geliştirilmiyor.
 - Sıkı hile koruması olan oyunlar sanal kolları kabul etmeyebilir.
 - Yalnızca 64 bit Windows 10 ve 11 içindir.
@@ -71,9 +87,11 @@ Testler: `cargo test`
 
 ### Yeni sürüm yayınlama
 
-1. `Cargo.toml` içindeki sürümü artır ve derle.
-2. Releases bölümünde `v1.2.3` biçiminde bir etiketle sürüm oluştur.
-3. Dosyayı `stratus-bridge.exe` adıyla ekle. Taslak ve ön sürümler kullanıcılara gitmez.
+1. `Cargo.toml` içindeki sürümü artır, `cargo check` ile `Cargo.lock` dosyasını güncelle.
+2. `notlar/v1.2.3.md` adıyla sürüm notunu ekle ve `main` dalına gönder.
+3. **Actions > Yayınla > Run workflow** ile çalıştır. GitHub testleri yapar, exe'yi derler ve Releases'a koyar.
+
+Yayınlanan sürüm otomatik güncellemesi açık olan herkese gider.
 
 `vendor/eframe`, [eframe](https://github.com/emilk/egui) 0.31.1'in bekleme davranışı için tek satır değiştirilmiş kopyasıdır (MIT veya Apache-2.0).
 

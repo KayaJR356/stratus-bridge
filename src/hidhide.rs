@@ -153,6 +153,10 @@ pub fn installed() -> bool {
     !matches!(Ctl::open(), Err(ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND))
 }
 
+pub fn device() -> Option<String> {
+    DEVICE.lock().unwrap().clone()
+}
+
 pub fn set_device(dev: Option<String>) {
     *DEVICE.lock().unwrap() = dev;
 }

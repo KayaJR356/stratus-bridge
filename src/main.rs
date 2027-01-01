@@ -1,5 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #![cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(windows), allow(dead_code))]
+mod calib;
 mod gui;
 mod map;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -19,6 +21,8 @@ mod net;
 mod tray;
 #[cfg(windows)]
 mod update;
+#[cfg(windows)]
+mod watch;
 #[cfg(windows)]
 mod win;
 #[cfg(windows)]
@@ -55,6 +59,7 @@ fn main() {
     tray::prepare_main();
     tray::start(tx);
     update::start();
+    watch::start();
     // Pencere kapalıyken yalnızca hafif tepsi kısmı çalışır; istenince yeniden açılır.
     loop {
         tray::wait_open(&rx);
@@ -78,8 +83,11 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     shared::STATE.store(a.get(1).and_then(|s| s.parse().ok()).unwrap_or(shared::CONNECTED), Relaxed);
     if shared::state() == shared::CONNECTED {
-        let raw = map::read(&[0xC4, 0xD8, 0x30, 0x60, 0x90, 0xB0, 0x20, 0x41, 0x00, 0x02, 0]).unwrap();
-        *shared::LIVE.lock().unwrap() = Some((raw, map::apply(&raw, &settings::get())));
+        let raw = map::read(&[0xC4, 0xD8, 0x30, 0x60, 0x90, 0xB0, 0x20, 0x41, 0x00, 0x02, 0], &calib::DEFAULT_CENTER).unwrap();
+        *shared::LIVE.lock().unwrap() = Some((raw, map::apply(&raw, &settings::Profile::default())));
+        shared::BATTERY.store(80, Relaxed);
+        let mut s = settings::CURRENT.lock().unwrap();
+        s.add("yaris.exe", "Yarış oyunu", 0);
     }
     if let Some(h) = a.get(3).and_then(|s| s.parse().ok()) {
         shared::HIDE.store(h, Relaxed);
@@ -90,6 +98,9 @@ fn main() {
         Some("iniyor") => shared::set_update(shared::Update::Downloading(0.6)),
         Some("hata") => shared::set_update(shared::Update::Failed("Bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene. (kod 12029)".into())),
         _ => {}
+    }
+    if a.get(4).is_some_and(|s| s == "profil") {
+        shared::ACTIVE.store(1, Relaxed);
     }
     gui::run().unwrap();
 }

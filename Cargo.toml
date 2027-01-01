@@ -1,6 +1,6 @@
 [package]
 name = "stratus-bridge"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 
 [features]
@@ -17,7 +17,7 @@ eframe = { version = "0.31", default-features = false, features = ["default_font
 [target.'cfg(windows)'.dependencies]
 vigem-client = "0.1.4"
 sha2 = "0.10"
-windows-sys = { version = "0.59", features = ["Win32_Foundation","Win32_Security","Win32_Storage_FileSystem","Win32_System_IO","Win32_System_Threading","Win32_System_LibraryLoader","Win32_System_Registry","Win32_Networking_WinHttp","Win32_Devices_HumanInterfaceDevice","Win32_Devices_DeviceAndDriverInstallation","Win32_UI_Shell","Win32_UI_WindowsAndMessaging","Win32_Graphics_Gdi"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation","Win32_Security","Win32_Storage_FileSystem","Win32_System_IO","Win32_System_Threading","Win32_System_LibraryLoader","Win32_System_Registry","Win32_System_Diagnostics_ToolHelp","Win32_Devices_Properties","Win32_Networking_WinHttp","Win32_Devices_HumanInterfaceDevice","Win32_Devices_DeviceAndDriverInstallation","Win32_UI_Shell","Win32_UI_WindowsAndMessaging","Win32_Graphics_Gdi"] }
 
 [profile.release]
 opt-level = 2

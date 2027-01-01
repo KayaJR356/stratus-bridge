@@ -1,0 +1,59 @@
+# Actions > Yayınla > Run workflow: Cargo.toml'daki sürümü derler ve Releases'a koyar.
+name: Yayınla
+on: workflow_dispatch
+
+permissions:
+  contents: write
+
+concurrency: yayinla
+
+jobs:
+  yayinla:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sürümü oku
+        id: s
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' Cargo.toml | head -1)
+          test -n "$v"
+          if gh release view "v$v" >/dev/null 2>&1; then
+            echo "::error::v$v zaten yayında. Cargo.toml içindeki sürümü artır."
+            exit 1
+          fi
+          if [ ! -s "notlar/v$v.md" ]; then
+            echo "::error::notlar/v$v.md yok. Sürüm notunu ekle."
+            exit 1
+          fi
+          echo "v=$v" >> "$GITHUB_OUTPUT"
+      - name: Araçlar
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq gcc-mingw-w64-x86-64
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add x86_64-pc-windows-gnu
+      - name: Test
+        run: cargo test --locked
+      - name: Derle
+        env:
+          RUSTFLAGS: -Ctarget-feature=+crt-static
+          V: ${{ steps.s.outputs.v }}
+        run: |
+          cargo build --release --locked --target x86_64-pc-windows-gnu
+          cp target/x86_64-pc-windows-gnu/release/stratus-bridge.exe .
+          grep -aq "STRATUS-BRIDGE-SURUM=$V;" stratus-bridge.exe
+          x86_64-w64-mingw32-objdump -p stratus-bridge.exe | grep 'DLL Name' > dll.txt
+          if grep -iE 'libgcc|libstdc|libwinpthread' dll.txt; then
+            echo "::error::Kullanıcıda bulunmayan bir DLL gerekiyor."
+            exit 1
+          fi
+          sha256sum stratus-bridge.exe
+      - name: Yayınla
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.s.outputs.v }}
+        run: gh release create "v$V" stratus-bridge.exe --target "$GITHUB_SHA" --title "Stratus Bridge $V" --notes-file "notlar/v$V.md" --latest

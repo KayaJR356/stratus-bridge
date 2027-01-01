@@ -1,6 +1,6 @@
 //! İş parçacıkları arasında paylaşılan durum.
 use crate::map::{Pad, Raw};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::Relaxed};
 use std::sync::Mutex;
 
 pub const STARTING: u32 = 0;
@@ -14,6 +14,25 @@ pub static STATE: AtomicU32 = AtomicU32::new(STARTING);
 
 pub fn state() -> u32 {
     STATE.load(Relaxed)
+}
+
+/// Öndeki oyunun profili
+pub static ACTIVE: AtomicUsize = AtomicUsize::new(0);
+/// Pencerede düzenlenen profil
+pub static EDIT: AtomicUsize = AtomicUsize::new(0);
+/// Kendi penceremiz önde mi?
+pub static OWN_FRONT: AtomicBool = AtomicBool::new(false);
+
+/// Kendi penceremiz öndeyken düzenlenen profil denenir, yoksa oyununki kullanılır.
+pub fn profile_index() -> usize {
+    if OWN_FRONT.load(Relaxed) { EDIT.load(Relaxed) } else { ACTIVE.load(Relaxed) }
+}
+
+pub const UNKNOWN: u32 = 255;
+/// Pil yüzdesi veya UNKNOWN
+pub static BATTERY: AtomicU32 = AtomicU32::new(UNKNOWN);
+pub fn battery() -> Option<u32> {
+    Some(BATTERY.load(Relaxed)).filter(|b| *b <= 100)
 }
 
 pub static LIVE: Mutex<Option<(Raw, Pad)>> = Mutex::new(None);

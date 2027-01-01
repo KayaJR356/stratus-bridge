@@ -1,6 +1,7 @@
 //! Ayar ve izleme penceresi.
 use crate::map::{Pad, Raw, XINPUT};
-use crate::settings::{self, Settings, Stick, CURVES, DEFAULT, SOURCES, TARGETS};
+use crate::calib::{Calib, Done, DEFAULT_CENTER, ROUNDS};
+use crate::settings::{self, Profile, Settings, Stick, CURVES, MAP, SOURCES, TARGETS};
 use crate::shared::*;
 use eframe::egui::*;
 
@@ -29,6 +30,13 @@ struct App {
     autostart: bool,
     error: Option<&'static str>,
     live: Option<(Raw, Pad)>,
+    /// Düzenlenen profil
+    edit: usize,
+    confirm_delete: bool,
+    /// "Oyun ekle" listesi: (exe, pencere başlığı)
+    apps: Vec<(String, String)>,
+    calib: Option<(Calib, std::time::Instant)>,
+    done: Option<Done>,
 }
 
 pub fn run() -> Result<(), eframe::Error> {
@@ -43,7 +51,13 @@ pub fn run() -> Result<(), eframe::Error> {
         style(&cc.egui_ctx);
         *CTX.lock().unwrap() = Some(cc.egui_ctx.clone());
         PENDING.store(false, std::sync::atomic::Ordering::SeqCst);
-        Ok(Box::new(App { tab: first_tab(), s: settings::get(), dirty: false, autostart: platform::autostart(), error: None, live: None }))
+        // Oyundan gelindiyse o oyunun profili açılsın
+        let s = settings::get();
+        let edit = ACTIVE.load(std::sync::atomic::Ordering::Relaxed).min(s.profiles.len() - 1);
+        Ok(Box::new(App {
+            tab: first_tab(), s, dirty: false, autostart: platform::autostart(), error: None, live: None,
+            edit, confirm_delete: false, apps: vec![], calib: None, done: None,
+        }))
     }));
     *CTX.lock().unwrap() = None;
     r
@@ -120,6 +134,9 @@ impl eframe::App for App {
             ctx.request_repaint_after(std::time::Duration::from_millis(16));
         }
 
+        EDIT.store(self.edit, std::sync::atomic::Ordering::Relaxed);
+        self.calibrate(ctx, live);
+
         TopBottomPanel::top("ust").frame(Frame::new().fill(BG).inner_margin(Margin { left: 24, right: 24, top: 18, bottom: 6 })).show_separator_line(false).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.heading(RichText::new("Stratus Bridge").strong());
@@ -128,6 +145,10 @@ impl eframe::App for App {
                     ui.label(text);
                     let (rect, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
                     ui.painter().circle_filled(rect.center(), 5.0, Color32::from_rgb(r, g, b));
+                    if let Some(b) = battery() {
+                        ui.add_space(8.0);
+                        battery_icon(ui, b);
+                    }
                 });
             });
             ui.add_space(6.0);
@@ -245,17 +266,20 @@ impl App {
                 });
             });
         } else if matches!(state(), CONNECTED | CONNECTED_SHARED) {
-            ui.label(dim("Oyunların gördüğü durum. Denemek için koldaki tuşlara bas."));
+            let p = self.s.profile(profile_index());
+            ui.label(dim(format!("Oyunların gördüğü durum. Kullanılan profil: {}", p.name)));
         }
     }
 
     fn buttons_tab(&mut self, ui: &mut Ui, live: Option<(Raw, Pad)>) {
         let pressed = live.map_or(0, |l| l.0.pressed);
+        self.profile_bar(ui);
+        let p = &mut self.s.profiles[self.edit];
         ui.horizontal(|ui| {
             ui.label(dim("Koldaki tuşun oyunda ne yapacağını seç. Bastığın tuş burada renklenir."));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add_enabled(self.s.map != DEFAULT.map, Button::new("Varsayılana dön")).clicked() {
-                    self.s.map = DEFAULT.map;
+                if ui.add_enabled(p.map != MAP, Button::new("Varsayılana dön")).clicked() {
+                    p.map = MAP;
                 }
             });
         });
@@ -269,11 +293,11 @@ impl App {
                             ui.painter().rect_filled(r, 6, if on { ACCENT } else { IDLE });
                             ui.painter().text(r.center(), Align2::CENTER_CENTER, SOURCES[i], FontId::proportional(14.0), if on { ON_ACCENT } else { TEXT });
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                let cur = self.s.map[i];
+                                let cur = p.map[i];
                                 let text = RichText::new(TARGETS[cur as usize]).color(if cur as usize == i { TEXT } else { ACCENT });
                                 ComboBox::from_id_salt(("hedef", i)).width(150.0).height(340.0).selected_text(text).show_ui(ui, |ui| {
                                     for (t, name) in TARGETS.iter().enumerate() {
-                                        option(ui, &mut self.s.map[i], t as u8, name);
+                                        option(ui, &mut p.map[i], t as u8, name);
                                     }
                                 });
                             });
@@ -286,9 +310,11 @@ impl App {
 
     fn analog_tab(&mut self, ui: &mut Ui, live: Option<(Raw, Pad)>) {
         let (raw, pad) = live.unwrap_or_default();
+        self.profile_bar(ui);
+        let p = &mut self.s.profiles[self.edit];
         ui.columns(2, |c| {
-            stick_card(&mut c[0], "Sol analog", &mut self.s.left, raw.l, (pad.lx, pad.ly));
-            stick_card(&mut c[1], "Sağ analog", &mut self.s.right, raw.r, (pad.rx, pad.ry));
+            stick_card(&mut c[0], "Sol analog", &mut p.left, raw.l, (pad.lx, pad.ly));
+            stick_card(&mut c[1], "Sağ analog", &mut p.right, raw.r, (pad.rx, pad.ry));
         });
         card(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -303,15 +329,143 @@ impl App {
                     });
                 }
                 let ui = &mut c[1];
-                percent(ui, "Başlangıç noktası", &mut self.s.trig_lo, 0..=45);
-                percent(ui, "Tam basılı sayılma noktası", &mut self.s.trig_hi, 50..=100);
+                percent(ui, "Başlangıç noktası", &mut p.trig_lo, 0..=45);
+                percent(ui, "Tam basılı sayılma noktası", &mut p.trig_hi, 50..=100);
             });
         });
-        let d = &DEFAULT;
-        let changed = (self.s.left, self.s.right, self.s.trig_lo, self.s.trig_hi) != (d.left, d.right, d.trig_lo, d.trig_hi);
-        if ui.add_enabled(changed, Button::new("Varsayılana dön")).clicked() {
-            (self.s.left, self.s.right, self.s.trig_lo, self.s.trig_hi) = (d.left, d.right, d.trig_lo, d.trig_hi);
+        let d = Profile::default();
+        let changed = (p.left, p.right, p.trig_lo, p.trig_hi) != (d.left, d.right, d.trig_lo, d.trig_hi);
+        self.calib_card(ui, live.is_some());
+        if ui.add_enabled(changed, Button::new("Bu profili varsayılana döndür")).clicked() {
+            let p = &mut self.s.profiles[self.edit];
+            (p.left, p.right, p.trig_lo, p.trig_hi) = (d.left, d.right, d.trig_lo, d.trig_hi);
         }
+    }
+
+    /// Hangi oyunun düzenlendiğini seçtirir; oyun ekler ve siler.
+    fn profile_bar(&mut self, ui: &mut Ui) {
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(dim("Profil"));
+                let before = self.edit;
+                ComboBox::from_id_salt("profil").width(230.0).height(340.0).selected_text(&self.s.profiles[self.edit].name).show_ui(ui, |ui| {
+                    for (i, p) in self.s.profiles.iter().enumerate() {
+                        let on = i == self.edit;
+                        if ui.selectable_label(on, RichText::new(&p.name).color(if on { ON_ACCENT } else { TEXT })).clicked() {
+                            self.edit = i;
+                        }
+                    }
+                });
+                if self.edit != before {
+                    self.confirm_delete = false;
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let menu = ui.menu_button("Oyun ekle", |ui| {
+                        ui.set_min_width(300.0);
+                        ui.label(dim("Açık programlar").small());
+                        ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                            for (exe, title) in &self.apps {
+                                let short: String = title.chars().take(38).collect();
+                                if ui.button(RichText::new(short)).on_hover_text(exe).clicked() {
+                                    self.edit = self.s.add(exe, title, self.edit);
+                                    self.confirm_delete = false;
+                                    ui.close_menu();
+                                }
+                            }
+                        });
+                        ui.label(dim("Oyunu göremiyorsan önce oyunu aç, sonra buraya dön.").small());
+                    });
+                    if menu.response.clicked() {
+                        self.apps = platform::windows();
+                    }
+                    if self.edit > 0 {
+                        let text = if self.confirm_delete { RichText::new("Silmek için tekrar bas").color(BAD) } else { RichText::new("Sil") };
+                        if ui.button(text).clicked() {
+                            if self.confirm_delete {
+                                ACTIVE.store(0, std::sync::atomic::Ordering::Relaxed);
+                                self.s.profiles.remove(self.edit);
+                                self.edit = 0;
+                            }
+                            self.confirm_delete = !self.confirm_delete;
+                            if self.edit == 0 {
+                                self.confirm_delete = false;
+                            }
+                        }
+                    }
+                });
+            });
+            if self.edit == 0 {
+                ui.label(dim("Kendi profili olmayan bütün oyunlarda kullanılır.").small());
+            } else {
+                ui.horizontal(|ui| {
+                    ui.label(dim("Ad"));
+                    let p = &mut self.s.profiles[self.edit];
+                    ui.add(TextEdit::singleline(&mut p.name).char_limit(60).desired_width(200.0));
+                    ui.label(dim(format!("{} öndeyken kendiliğinden kullanılır.", p.exe)).small());
+                });
+            }
+        });
+    }
+
+    fn calibrate(&mut self, ctx: &Context, live: Option<(Raw, Pad)>) {
+        let Some((c, t)) = &mut self.calib else { return };
+        match live {
+            None => self.calib = None,
+            Some((raw, _)) => {
+                if let Some(d) = c.tick(t.elapsed().as_millis() as u64, raw.axes) {
+                    self.s.center = d.center;
+                    self.done = Some(d);
+                    self.calib = None;
+                } else {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(30));
+                }
+            }
+        }
+    }
+
+    fn calib_card(&mut self, ui: &mut Ui, connected: bool) {
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.label(RichText::new("Analog kalibrasyonu").strong());
+                    if let Some((c, _)) = &self.calib {
+                        let [l, r] = c.progress();
+                        ui.label(format!("Her iki analogu {ROUNDS} kez sonuna kadar it ve bırak. Her bırakışta bir saniye bekle."));
+                        ui.label(RichText::new(format!("Sol {l}/{ROUNDS}     Sağ {r}/{ROUNDS}")).color(ACCENT));
+                    } else if let Some(d) = self.done {
+                        ui.label(format!("Merkez ayarlandı. Önerilen ölü bölge: sol %{}, sağ %{}", d.dead[0], d.dead[1]));
+                    } else {
+                        ui.label(dim("Analog dokunmadan kayıyorsa merkezini yeniden ölçer. Bütün profillerde geçerlidir.").small());
+                    }
+                });
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if self.calib.is_some() {
+                        if ui.button("Vazgeç").clicked() {
+                            self.calib = None;
+                        }
+                    } else if let Some(d) = self.done {
+                        if primary(ui, "Uygula").clicked() {
+                            let p = &mut self.s.profiles[self.edit];
+                            (p.left.dead, p.right.dead) = (d.dead[0], d.dead[1]);
+                            self.done = None;
+                        }
+                        if ui.button("Kapat").clicked() {
+                            self.done = None;
+                        }
+                    } else {
+                        if ui.add_enabled(connected, Button::new("Kalibre et")).on_disabled_hover_text("Önce kolu bağla").clicked() {
+                            self.calib = Some((Calib::default(), std::time::Instant::now()));
+                        }
+                        if self.s.center != DEFAULT_CENTER && ui.button("Sıfırla").clicked() {
+                            self.s.center = DEFAULT_CENTER;
+                        }
+                    }
+                });
+            });
+        });
     }
 
     fn options_tab(&mut self, ui: &mut Ui) {
@@ -344,6 +498,12 @@ impl App {
                 STARTING => "Denetleniyor",
                 _ => "Çalışıyor",
             });
+            let b = match (battery(), state()) {
+                (Some(b), _) => format!("%{b}"),
+                (None, CONNECTED | CONNECTED_SHARED) => "Windows bu kol için bilgi vermiyor".into(),
+                _ => "Kol bağlı değil".into(),
+            };
+            row(ui, "Pil", &b);
             row(ui, "Titreşim", "Bu kolda yok");
         });
     }
@@ -440,6 +600,19 @@ impl App {
             }
         });
     }
+}
+
+/// Pil simgesi ve yüzdesi (sağdan sola dizilir)
+fn battery_icon(ui: &mut Ui, b: u32) {
+    let color = if b <= 15 { BAD } else { TEXT };
+    ui.label(RichText::new(format!("%{b}")).color(color));
+    let (r, _) = ui.allocate_exact_size(vec2(25.0, 12.0), Sense::hover());
+    let p = ui.painter();
+    let body = Rect::from_min_size(r.min, vec2(22.0, 12.0));
+    p.rect_stroke(body, 3, Stroke::new(1.0_f32, DIM), StrokeKind::Inside);
+    p.rect_filled(Rect::from_center_size(pos2(r.right() - 1.5, r.center().y), vec2(2.0, 5.0)), 1, DIM);
+    let inner = body.shrink(2.5);
+    p.rect_filled(Rect::from_min_size(inner.min, vec2(inner.width() * b as f32 / 100.0, inner.height())), 1, color);
 }
 
 /// Yeni sürüm hazırsa her sekmede görünür.
@@ -616,12 +789,16 @@ mod platform {
     pub fn sync_hide() {
         std::thread::spawn(crate::hidhide::sync);
     }
+    pub use crate::watch::windows;
     pub use crate::win::{autostart, open_bluetooth, set_autostart};
 }
 #[cfg(not(windows))]
 mod platform {
     pub fn install(_: usize) {}
     pub fn sync_hide() {}
+    pub fn windows() -> Vec<(String, String)> {
+        vec![("yaris.exe".into(), "Yarış oyunu".into())]
+    }
     pub fn check_update() {}
     pub fn restart() {}
     pub fn open_bluetooth() {}

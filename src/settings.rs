@@ -1,6 +1,8 @@
 //! Kullanıcı ayarları; %APPDATA%\StratusBridge\ayarlar.txt içinde anahtar=değer olarak durur.
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
+
+use crate::calib::DEFAULT_CENTER;
 
 pub const SOURCES: [&str; 15] = ["A", "B", "X", "Y", "LB", "RB", "Back", "Start", "Home", "L3", "R3", "Yukarı", "Aşağı", "Sol", "Sağ"];
 /// İlk 15 hedef kaynaklarla aynı sıradadır.
@@ -16,72 +18,140 @@ pub struct Stick {
     pub invert_y: bool,
 }
 
+/// Bir oyunun (veya ilk sırada "Genel"in) düzeni
 #[derive(Clone, Debug, PartialEq)]
-pub struct Settings {
+pub struct Profile {
+    pub name: String,
+    /// Küçük harfle exe adı; Genel için boş
+    pub exe: String,
     pub left: Stick,
     pub right: Stick,
     /// Tetiğin etkili olmaya başladığı ve tam basılı sayıldığı yüzdeler
     pub trig_lo: u32,
     pub trig_hi: u32,
     pub map: [u8; 15],
+}
+
+pub const MAP: [u8; 15] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+pub const STICK: Stick = Stick { dead: 5, curve: 0, invert_y: false };
+
+impl Default for Profile {
+    fn default() -> Self {
+        Profile { name: "Genel".into(), exe: String::new(), left: STICK, right: STICK, trig_lo: 0, trig_hi: 100, map: MAP }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Settings {
+    /// İlki her zaman Genel'dir
+    pub profiles: Vec<Profile>,
+    /// Ölçülen analog merkezleri: sol X, sol Y, sağ X, sağ Y
+    pub center: [u8; 4],
     pub close_to_tray: bool,
     /// Gerçek kolu HidHide ile gizle
     pub hide: bool,
     pub auto_update: bool,
 }
 
-const STICK: Stick = Stick { dead: 5, curve: 0, invert_y: false };
-pub const DEFAULT: Settings = Settings {
-    left: STICK,
-    right: STICK,
-    trig_lo: 0,
-    trig_hi: 100,
-    map: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
-    close_to_tray: true,
-    hide: false,
-    auto_update: true,
-};
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { profiles: vec![Profile::default()], center: DEFAULT_CENTER, close_to_tray: true, hide: false, auto_update: true }
+    }
+}
 
-pub static CURRENT: Mutex<Settings> = Mutex::new(DEFAULT);
+pub static CURRENT: LazyLock<Mutex<Settings>> = LazyLock::new(Default::default);
 
 pub fn get() -> Settings {
     CURRENT.lock().unwrap().clone()
 }
 
+fn clean(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).take(60).collect::<String>().trim().to_string()
+}
+
 impl Settings {
-    pub fn to_text(&self) -> String {
-        let s = |n: &str, k: &Stick| format!("{n}_olu={}\n{n}_egri={}\n{n}_ters_y={}\n", k.dead, k.curve, k.invert_y as u8);
-        let map: Vec<String> = self.map.iter().map(|m| m.to_string()).collect();
-        format!(
-            "{}{}tetik_bas={}\ntetik_son={}\ntuslar={}\ntepside_kal={}\ngizle={}\noto_guncelle={}\n",
-            s("sol", &self.left), s("sag", &self.right), self.trig_lo, self.trig_hi, map.join(","), self.close_to_tray as u8, self.hide as u8, self.auto_update as u8
-        )
+    pub fn profile(&self, i: usize) -> &Profile {
+        self.profiles.get(i).unwrap_or(&self.profiles[0])
+    }
+    /// Exe'nin profili; yoksa Genel
+    pub fn find(&self, exe: &str) -> usize {
+        self.profiles.iter().skip(1).position(|p| p.exe == exe).map_or(0, |i| i + 1)
+    }
+    /// Oyun için `from` düzeninin kopyasını ekler; zaten varsa onu döndürür.
+    pub fn add(&mut self, exe: &str, name: &str, from: usize) -> usize {
+        let exe = exe.to_lowercase();
+        match self.find(&exe) {
+            0 => {
+                let name = clean(name);
+                let p = Profile { name: if name.is_empty() { exe.clone() } else { name }, exe, ..self.profile(from).clone() };
+                self.profiles.push(p);
+                self.profiles.len() - 1
+            }
+            i => i,
+        }
     }
 
-    /// Bozuk veya eksik satırlar varsayılan değerde kalır.
+    pub fn to_text(&self) -> String {
+        let s = |n: &str, k: &Stick| format!("{n}_olu={}\n{n}_egri={}\n{n}_ters_y={}\n", k.dead, k.curve, k.invert_y as u8);
+        let list = |v: &[u8]| v.iter().map(|m| m.to_string()).collect::<Vec<_>>().join(",");
+        let mut t = format!(
+            "tepside_kal={}\ngizle={}\noto_guncelle={}\nmerkez={}\n",
+            self.close_to_tray as u8, self.hide as u8, self.auto_update as u8, list(&self.center)
+        );
+        for p in &self.profiles {
+            if !p.exe.is_empty() {
+                t += &format!("\n[{}]\nad={}\n", p.exe, clean(&p.name));
+            }
+            t += &format!("{}{}tetik_bas={}\ntetik_son={}\ntuslar={}\n", s("sol", &p.left), s("sag", &p.right), p.trig_lo, p.trig_hi, list(&p.map));
+        }
+        t
+    }
+
+    /// Bozuk veya eksik satırlar varsayılan değerde kalır. 0.4 ve öncesinin dosyası Genel olur.
     pub fn parse(text: &str) -> Settings {
-        let mut r = DEFAULT;
-        for (k, v) in text.lines().filter_map(|l| l.split_once('=')) {
-            let (k, v) = (k.trim(), v.trim());
-            if k == "tuslar" {
-                let m: Vec<u8> = v.split(',').filter_map(|x| x.trim().parse().ok()).filter(|x| (*x as usize) < TARGETS.len()).collect();
-                if let Ok(m) = m.try_into() {
-                    r.map = m;
+        let mut r = Settings::default();
+        let mut skip = false;
+        for l in text.lines().map(str::trim) {
+            if let Some(exe) = l.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+                let exe = exe.to_lowercase();
+                // Aynı oyun iki kez yazılmışsa ilki geçerli
+                skip = exe.is_empty() || r.find(&exe) != 0;
+                if !skip {
+                    r.profiles.push(Profile { name: exe.clone(), exe, ..Default::default() });
                 }
                 continue;
             }
+            let Some((k, v)) = l.split_once('=').filter(|_| !skip) else { continue };
+            let (k, v) = (k.trim(), v.trim());
+            let game = r.profiles.len() > 1;
+            let p = r.profiles.last_mut().unwrap();
+            let list = || v.split(',').map(|x| x.trim().parse::<u8>()).collect::<Result<Vec<u8>, _>>().unwrap_or_default();
+            match k {
+                "tuslar" => {
+                    if let Some(m) = <[u8; 15]>::try_from(list()).ok().filter(|m| m.iter().all(|x| (*x as usize) < TARGETS.len())) {
+                        p.map = m;
+                    }
+                }
+                "merkez" => {
+                    if let Some(c) = <[u8; 4]>::try_from(list()).ok().filter(|c| c.iter().all(|x| (80..=176).contains(x))) {
+                        r.center = c;
+                    }
+                }
+                "ad" if game && !clean(v).is_empty() => p.name = clean(v),
+                _ => {}
+            }
             let Ok(n) = v.parse::<u32>() else { continue };
             match k {
-                "sol_olu" => r.left.dead = n.min(40),
-                "sag_olu" => r.right.dead = n.min(40),
-                "sol_egri" => r.left.curve = n.min(2) as u8,
-                "sag_egri" => r.right.curve = n.min(2) as u8,
-                "sol_ters_y" => r.left.invert_y = n == 1,
-                "sag_ters_y" => r.right.invert_y = n == 1,
-                "tetik_bas" => r.trig_lo = n.min(45),
-                "tetik_son" => r.trig_hi = n.clamp(50, 100),
-                "oto_guncelle" => r.auto_update = n == 1,
+                "sol_olu" => p.left.dead = n.min(40),
+                "sag_olu" => p.right.dead = n.min(40),
+                "sol_egri" => p.left.curve = n.min(2) as u8,
+                "sag_egri" => p.right.curve = n.min(2) as u8,
+                "sol_ters_y" => p.left.invert_y = n == 1,
+                "sag_ters_y" => p.right.invert_y = n == 1,
+                "tetik_bas" => p.trig_lo = n.min(45),
+                "tetik_son" => p.trig_hi = n.clamp(50, 100),
                 "gizle" => r.hide = n == 1,
+                "oto_guncelle" => r.auto_update = n == 1,
                 "tepside_kal" => r.close_to_tray = n == 1,
                 _ => {}
             }
@@ -113,19 +183,39 @@ mod tests {
     use super::*;
     #[test]
     fn round_trip() {
-        let mut s = DEFAULT;
-        s.left = Stick { dead: 12, curve: 2, invert_y: true };
-        s.trig_lo = 10;
-        s.trig_hi = 80;
-        s.map[0] = 17;
+        let mut s = Settings::default();
+        s.profiles[0].left = Stick { dead: 12, curve: 2, invert_y: true };
+        s.profiles[0].map[0] = 17;
         s.close_to_tray = false;
         s.hide = true;
         s.auto_update = false;
+        s.center = [140, 120, 128, 127];
+        let i = s.add("Yaris.EXE", " Yarış = hızlı\n ", 0);
+        s.profiles[i].trig_lo = 10;
+        s.profiles[i].trig_hi = 80;
+        s.add("fps.exe", "", 0);
+        assert_eq!((s.profiles[1].name.as_str(), s.profiles[1].exe.as_str()), ("Yarış = hızlı", "yaris.exe"));
+        assert_eq!(s.profiles[2].name, "fps.exe");
+        assert_eq!(s.profiles[1].map[0], 17);
         assert_eq!(Settings::parse(&s.to_text()), s);
     }
     #[test]
+    fn old_file() {
+        let s = Settings::parse("sol_olu=8\nsol_egri=1\ntetik_bas=5\ntuslar=1,0,2,3,4,5,6,7,8,9,10,11,12,13,14\ntepside_kal=0\ngizle=1\noto_guncelle=0\n");
+        assert_eq!((s.profiles.len(), s.profiles[0].left.dead, s.profiles[0].map[0], s.hide, s.auto_update), (1, 8, 1, true, false));
+    }
+    #[test]
     fn bad_input() {
-        assert_eq!(Settings::parse("tuslar=1,2\nsol_olu=abc\nçöp\n"), DEFAULT);
-        assert_eq!(Settings::parse("sol_olu=999\ntetik_son=3").left.dead, 40);
+        assert_eq!(Settings::parse("tuslar=1,2\nsol_olu=abc\nçöp\nmerkez=0,0,0,0\nad=x\n[]\nsol_olu=9\n"), Settings::default());
+        let s = Settings::parse("[a.exe]\nsol_olu=999\n[A.exe]\nsol_olu=1\n");
+        assert_eq!((s.profiles.len(), s.profiles[1].left.dead), (2, 40));
+    }
+    #[test]
+    fn lookup() {
+        let mut s = Settings::default();
+        assert_eq!(s.add("a.exe", "A", 0), 1);
+        assert_eq!(s.add("A.exe", "B", 0), 1);
+        assert_eq!((s.find("a.exe"), s.find("b.exe"), s.find("")), (1, 0, 0));
+        assert_eq!(s.profile(9).name, "Genel");
     }
 }
