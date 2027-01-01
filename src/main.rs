@@ -96,6 +96,7 @@ fn main() {
         shared::BATTERY.store(80, Relaxed);
         let mut s = settings::CURRENT.lock().unwrap();
         s.add("yaris.exe", "Yarış oyunu", 0);
+        s.seen = release::CURRENT.into();
     }
     if let Some(h) = a.get(3).and_then(|s| s.parse().ok()) {
         shared::HIDE.store(h, Relaxed);

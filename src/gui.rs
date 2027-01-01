@@ -509,7 +509,6 @@ impl App {
                 _ => "Kol bağlı değil".into(),
             };
             row(ui, "Pil", &b);
-            row(ui, "Titreşim", "Bu kolda yok");
         });
     }
 
