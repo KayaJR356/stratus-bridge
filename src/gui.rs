@@ -172,6 +172,7 @@ impl eframe::App for App {
             ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 self.driver(ui);
                 update_banner(ui);
+                self.news(ui);
                 match self.tab {
                     Tab::Pad => self.pad_tab(ui, live),
                     Tab::Buttons => self.buttons_tab(ui, live),
@@ -478,6 +479,10 @@ impl App {
             }
             ui.add_space(6.0);
             toggle(ui, &mut self.s.close_to_tray, "Pencere kapanınca çalışmaya devam et", "Kapalıysa pencereyi kapatmak programı da kapatır ve kol oyunda çalışmaz.");
+            ui.add_space(6.0);
+            toggle(ui, &mut self.s.notify, "Bağlantı bildirimleri", "Kol bağlanınca ve kopunca pil yüzdesiyle haber verir.");
+            ui.add_space(6.0);
+            toggle(ui, &mut self.s.shortcuts, "Home kısayolları", "Home basılıyken: yukarı/aşağı ses, sol sessiz, sağ oynat/duraklat, X ekran görüntüsü.");
             if let Some(e) = self.error {
                 ui.label(RichText::new(e).color(BAD));
             }
@@ -506,6 +511,33 @@ impl App {
             row(ui, "Pil", &b);
             row(ui, "Titreşim", "Bu kolda yok");
         });
+    }
+
+    /// Güncellemeden sonra, "Tamam" denene kadar görünür.
+    fn news(&mut self, ui: &mut Ui) {
+        const NOTES: &str = include_str!(concat!("../notlar/v", env!("CARGO_PKG_VERSION"), ".md"));
+        if self.s.seen == env!("CARGO_PKG_VERSION") {
+            return;
+        }
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("{} sürümüne güncellendi", env!("CARGO_PKG_VERSION"))).strong());
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if primary(ui, "Tamam").clicked() {
+                        self.s.seen = env!("CARGO_PKG_VERSION").into();
+                    }
+                });
+            });
+            for l in NOTES.lines().filter_map(|l| l.strip_prefix("- ")) {
+                let l = l.replace(['*', '`'], "");
+                ui.horizontal_top(|ui| {
+                    ui.label(RichText::new("•").color(ACCENT));
+                    ui.add(Label::new(dim(l)).wrap());
+                });
+            }
+        });
+        ui.add_space(4.0);
     }
 
     fn update_card(&mut self, ui: &mut Ui) {

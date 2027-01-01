@@ -2,6 +2,8 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 #[cfg_attr(not(windows), allow(dead_code))]
 mod calib;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod chord;
 mod gui;
 mod map;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -32,6 +34,10 @@ mod worker;
 
 #[cfg(windows)]
 fn main() {
+    // Güncelleyici yeni dosyanın bu bilgisayarda açıldığını böyle sınar
+    if std::env::args().any(|a| a == update::PROBE) {
+        std::process::exit(update::PROBE_OK);
+    }
     #[cfg(feature = "selftest")]
     if std::env::args().any(|a| a == "--indirme-testi") {
         let r = [0, 1].map(|i| driver::download(i, |_| ()).map(|(p, f)| (p, f.metadata().unwrap().len())));
@@ -49,7 +55,7 @@ fn main() {
             let _ = std::fs::write(std::path::Path::new(&d).join("StratusBridge").join("hata.txt"), format!("{} {i}", env!("CARGO_PKG_VERSION")));
         }
     }));
-    settings::load();
+    settings::load(std::env::args().any(|a| a == "--guncellendi"));
     hidhide::sync();
     if win::autostart() {
         win::set_autostart(true); // exe taşındıysa yolu günceller

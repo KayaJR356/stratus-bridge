@@ -51,11 +51,17 @@ pub struct Settings {
     /// Gerçek kolu HidHide ile gizle
     pub hide: bool,
     pub auto_update: bool,
+    /// Kol bağlanınca ve kopunca bildirim
+    pub notify: bool,
+    /// Home tuşu kısayolları
+    pub shortcuts: bool,
+    /// Yenilikleri en son görülen sürüm
+    pub seen: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { profiles: vec![Profile::default()], center: DEFAULT_CENTER, close_to_tray: true, hide: false, auto_update: true }
+        Settings { profiles: vec![Profile::default()], center: DEFAULT_CENTER, close_to_tray: true, hide: false, auto_update: true, notify: true, shortcuts: false, seen: String::new() }
     }
 }
 
@@ -95,8 +101,8 @@ impl Settings {
         let s = |n: &str, k: &Stick| format!("{n}_olu={}\n{n}_egri={}\n{n}_ters_y={}\n", k.dead, k.curve, k.invert_y as u8);
         let list = |v: &[u8]| v.iter().map(|m| m.to_string()).collect::<Vec<_>>().join(",");
         let mut t = format!(
-            "tepside_kal={}\ngizle={}\noto_guncelle={}\nmerkez={}\n",
-            self.close_to_tray as u8, self.hide as u8, self.auto_update as u8, list(&self.center)
+            "tepside_kal={}\ngizle={}\noto_guncelle={}\nbildirim={}\nkisayol={}\ngorulen={}\nmerkez={}\n",
+            self.close_to_tray as u8, self.hide as u8, self.auto_update as u8, self.notify as u8, self.shortcuts as u8, clean(&self.seen), list(&self.center)
         );
         for p in &self.profiles {
             if !p.exe.is_empty() {
@@ -137,6 +143,7 @@ impl Settings {
                         r.center = c;
                     }
                 }
+                "gorulen" => r.seen = clean(v),
                 "ad" if game && !clean(v).is_empty() => p.name = clean(v),
                 _ => {}
             }
@@ -150,6 +157,8 @@ impl Settings {
                 "sag_ters_y" => p.right.invert_y = n == 1,
                 "tetik_bas" => p.trig_lo = n.min(45),
                 "tetik_son" => p.trig_hi = n.clamp(50, 100),
+                "bildirim" => r.notify = n == 1,
+                "kisayol" => r.shortcuts = n == 1,
                 "gizle" => r.hide = n == 1,
                 "oto_guncelle" => r.auto_update = n == 1,
                 "tepside_kal" => r.close_to_tray = n == 1,
@@ -164,9 +173,14 @@ fn file() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("APPDATA")?).join("StratusBridge").join("ayarlar.txt"))
 }
 
-pub fn load() {
+/// `updated`: güncelleme sonrası ilk açılış
+pub fn load(updated: bool) {
     if let Some(t) = file().and_then(|p| std::fs::read_to_string(p).ok()) {
         *CURRENT.lock().unwrap() = Settings::parse(&t);
+    } else if !updated {
+        // İlk kurulum: gösterilecek yenilik yok
+        CURRENT.lock().unwrap().seen = env!("CARGO_PKG_VERSION").into();
+        save();
     }
 }
 
@@ -189,6 +203,9 @@ mod tests {
         s.close_to_tray = false;
         s.hide = true;
         s.auto_update = false;
+        s.notify = false;
+        s.shortcuts = true;
+        s.seen = "0.5.2".into();
         s.center = [140, 120, 128, 127];
         let i = s.add("Yaris.EXE", " Yarış = hızlı\n ", 0);
         s.profiles[i].trig_lo = 10;

@@ -3,14 +3,20 @@ name: Yayınla
 on: workflow_dispatch
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency: yayinla
 
+env:
+  # Sabit tutulur: 1.101 ile Ubuntu'daki MinGW birlikte açılışta çöken exe üretiyor.
+  RUST: 1.97.1
+
 jobs:
-  yayinla:
+  derle:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    outputs:
+      v: ${{ steps.s.outputs.v }}
     steps:
       - uses: actions/checkout@v4
       - name: Sürümü oku
@@ -33,8 +39,8 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -yq gcc-mingw-w64-x86-64
-          rustup toolchain install stable --profile minimal
-          rustup default stable
+          rustup toolchain install "$RUST" --profile minimal
+          rustup default "$RUST"
           rustup target add x86_64-pc-windows-gnu
       - name: Test
         run: cargo test --locked
@@ -46,14 +52,53 @@ jobs:
           cargo build --release --locked --target x86_64-pc-windows-gnu
           cp target/x86_64-pc-windows-gnu/release/stratus-bridge.exe .
           grep -aq "STRATUS-BRIDGE-SURUM=$V;" stratus-bridge.exe
+          python3 araclar/denetle.py stratus-bridge.exe
           x86_64-w64-mingw32-objdump -p stratus-bridge.exe | grep 'DLL Name' > dll.txt
           if grep -iE 'libgcc|libstdc|libwinpthread' dll.txt; then
             echo "::error::Kullanıcıda bulunmayan bir DLL gerekiyor."
             exit 1
           fi
           sha256sum stratus-bridge.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exe
+          path: stratus-bridge.exe
+          if-no-files-found: error
+
+  # Gerçek Windows'ta açılmayan sürüm yayınlanmaz.
+  dene:
+    needs: derle
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: exe
+      - name: Windows'ta aç
+        shell: pwsh
+        run: |
+          foreach ($i in 1..3) {
+            Copy-Item stratus-bridge.exe "deneme$i.exe"
+            $p = Start-Process "./deneme$i.exe" -ArgumentList '--deneme' -PassThru -Wait
+            if ($p.ExitCode -ne 42) { Write-Host "::error::Açılışta çöktü, kod $($p.ExitCode)"; exit 1 }
+          }
+          $p = Start-Process ./stratus-bridge.exe -ArgumentList '--tepsi' -PassThru
+          Start-Sleep 12
+          if ($p.HasExited) { Write-Host "::error::Açıldıktan sonra kapandı, kod $($p.ExitCode)"; exit 1 }
+          Stop-Process -Id $p.Id
+          Write-Host 'Program Windows üzerinde açıldı ve çalıştı.'
+
+  yayinla:
+    needs: [derle, dene]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: exe
       - name: Yayınla
         env:
           GH_TOKEN: ${{ github.token }}
-          V: ${{ steps.s.outputs.v }}
+          V: ${{ needs.derle.outputs.v }}
         run: gh release create "v$V" stratus-bridge.exe --target "$GITHUB_SHA" --title "Stratus Bridge $V" --notes-file "notlar/v$V.md" --latest

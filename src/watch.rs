@@ -1,4 +1,5 @@
 //! Öndeki oyunu ve kolun pilini izler.
+use crate::chord::{Link, Note};
 use crate::shared::*;
 use crate::{hidhide, settings, tray};
 use std::collections::BTreeMap;
@@ -98,7 +99,8 @@ fn front() -> (bool, usize) {
             return (false, 0);
         }
     }
-    if pid == std::process::id() {
+    // Pencere kapalıyken Windows tepsi kısmını önde sayabilir; o sayılmaz
+    if pid == std::process::id() && CTX.lock().unwrap().is_some() {
         return (true, ACTIVE.load(Relaxed));
     }
     let s = settings::CURRENT.lock().unwrap();
@@ -114,6 +116,7 @@ pub fn start() {
     std::thread::spawn(|| {
         let mut wait = 0;
         let mut warned = false;
+        let mut link = Link::default();
         loop {
             let (own, p) = front();
             let changed = OWN_FRONT.swap(own, Relaxed) != own;
@@ -137,13 +140,24 @@ pub fn start() {
                 match b {
                     Some(v) if v <= 15 && !warned => {
                         warned = true;
-                        tray::low_battery();
+                        tray::note(format!("Kolun pili %{v}"), "Kolu yakında şarj et.");
                     }
                     Some(v) if v >= 25 => warned = false,
                     _ => {}
                 }
             } else {
                 wait -= 1;
+            }
+            let note = link.tick(matches!(state(), CONNECTED | CONNECTED_SHARED), crate::shared::battery());
+            // Pencere öndeyken durum zaten ekranda
+            if let Some(n) = note.filter(|_| !own && settings::CURRENT.lock().unwrap().notify) {
+                let b = |p: &str, v: Option<u32>| v.map_or(String::new(), |v| format!("{p} %{v}"));
+                match n {
+                    // Düşük pil uyarısının üstüne yazma
+                    Note::Connected(Some(v)) if v <= 15 => {}
+                    Note::Connected(v) => tray::note(format!("Kol bağlandı{}", b(", pil", v)), "Kullanıma hazır."),
+                    Note::Lost(v) => tray::note("Kolun bağlantısı koptu".into(), &format!("Kol kapandı veya uzaklaştı.{}", b(" Son pil", v))),
+                }
             }
             std::thread::sleep(Duration::from_secs(1));
         }

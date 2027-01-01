@@ -1,6 +1,8 @@
 //! Küçük Windows yardımcıları: başlangıçta çalışma, kabuk bağlantıları.
+use crate::chord::Action;
 use std::ptr;
 use windows_sys::Win32::System::Registry::*;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -14,6 +16,29 @@ pub fn message(text: &str) {
 
 pub fn open_bluetooth() {
     unsafe { ShellExecuteW(ptr::null_mut(), w("open").as_ptr(), w("ms-settings:bluetooth").as_ptr(), ptr::null(), ptr::null(), SW_SHOWNORMAL) };
+}
+
+/// Home kısayollarının klavye karşılığını gönderir
+pub fn press(a: Action) {
+    let (keys, n): (&[u16], usize) = match a {
+        Action::VolumeUp => (&[VK_VOLUME_UP], 2),
+        Action::VolumeDown => (&[VK_VOLUME_DOWN], 2),
+        Action::Mute => (&[VK_VOLUME_MUTE], 1),
+        Action::PlayPause => (&[VK_MEDIA_PLAY_PAUSE], 1),
+        Action::Screenshot => (&[VK_LWIN, VK_SNAPSHOT], 1),
+    };
+    let key = |vk: u16, up: bool| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT { wVk: vk, wScan: 0, dwFlags: KEYEVENTF_EXTENDEDKEY | if up { KEYEVENTF_KEYUP } else { 0 }, time: 0, dwExtraInfo: 0 },
+        },
+    };
+    let mut v = vec![];
+    for _ in 0..n {
+        v.extend(keys.iter().map(|k| key(*k, false)));
+        v.extend(keys.iter().rev().map(|k| key(*k, true)));
+    }
+    unsafe { SendInput(v.len() as u32, v.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
 }
 
 const RUN: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";

@@ -8,6 +8,9 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use windows_sys::Win32::Storage::FileSystem::{SetFileAttributesW, FILE_ATTRIBUTE_HIDDEN};
 
+pub const PROBE: &str = "--deneme";
+pub const PROBE_OK: i32 = 42;
+
 static EXE: OnceLock<PathBuf> = OnceLock::new();
 /// Aynı anda tek denetleme/indirme
 static BUSY: Mutex<()> = Mutex::new(());
@@ -47,7 +50,7 @@ fn fetch(r: &Release) -> Result<(), String> {
     if !r.marked_in(&data) {
         return Err(format!("Yayınlanan dosya {} sürümü değil, kurulmadı.", r.name()));
     }
-    swap(&data).map_err(|e| format!("Güncelleme program klasörüne yazılamadı. ({e})"))
+    swap(&data).map_err(|e| format!("Güncelleme kurulamadı, mevcut sürüm çalışmaya devam ediyor. ({e})"))
 }
 
 /// Windows çalışan bir exe'nin silinmesine izin vermez ama taşınmasına verir.
@@ -67,13 +70,30 @@ fn swap(data: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Yeni dosyayı kurmadan önce bir kez çalıştırır. Açılırken çöken bir sürüm
+/// çalışan programın yerine geçmesin.
+fn works(exe: &Path) -> bool {
+    let Ok(mut c) = std::process::Command::new(exe).arg(PROBE).spawn() else { return false };
+    for _ in 0..300 {
+        match c.try_wait() {
+            Ok(Some(s)) => return s.code() == Some(PROBE_OK),
+            Ok(None) => std::thread::sleep(Duration::from_millis(100)),
+            Err(_) => break,
+        }
+    }
+    let _ = c.kill();
+    let _ = c.wait();
+    false
+}
+
 fn replace(data: &[u8], exe: &Path, new: &Path, old: &Path) -> std::io::Result<()> {
     let write = || {
         let mut f = std::fs::File::create(new)?;
         f.write_all(data)?;
         f.sync_all()
     };
-    let r = write().and_then(|_| std::fs::rename(exe, old)).and_then(|_| {
+    let probe = || if works(new) { Ok(()) } else { Err(std::io::Error::other("yeni sürüm bu bilgisayarda açılmadı")) };
+    let r = write().and_then(|_| probe()).and_then(|_| std::fs::rename(exe, old)).and_then(|_| {
         std::fs::rename(new, exe).inspect_err(|_| {
             // Yarıda kaldı: çalışan sürümü yerine geri koy
             let _ = std::fs::rename(old, exe);

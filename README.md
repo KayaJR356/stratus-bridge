@@ -14,7 +14,8 @@ Stratus+ Windows'a Bluetooth ile bağlandığında genel bir oyun kolu olarak g�
 - Tuşlara farklı görev atama
 - Ölü bölge, tepki eğrisi, ters eksen ve tetik aralığı ayarı
 - Kayan analoglar için kalibrasyon
-- Pil göstergesi ve düşük pil uyarısı
+- Pil göstergesi, düşük pil uyarısı ve bağlantı bildirimleri
+- Home tuşuyla ses, oynat/duraklat ve ekran görüntüsü kısayolları (isteğe bağlı)
 - Windows ile başlatma ve arka planda çalışma
 - Gerçek kolu diğer programlardan gizleme (HidHide ile, isteğe bağlı)
 - Gerekli sürücüleri geliştiricisinin sayfasından indirip doğrulama
@@ -60,10 +61,10 @@ Program yeni sürümleri [Releases](https://github.com/KayaJR356/stratus-bridge/
 - Açılışta ve altı saatte bir denetler, yeni sürümü arka planda indirir.
 - Oyunu bölmez: pencere kapalıyken ve kol en az iki dakikadır bağlı değilken yeni sürüme geçer.
 - Beklemek istemezsen pencerede çıkan **Yeniden başlat** düğmesine bas.
-- İndirilen dosya GitHub'ın verdiği SHA-256 değeriyle ve sürüm numarasıyla doğrulanır, uyuşmazsa kurulmaz.
+- İndirilen dosya GitHub'ın verdiği SHA-256 değeriyle ve sürüm numarasıyla doğrulanır, sonra bu bilgisayarda açılıp açılmadığı denenir. Biri başarısız olursa kurulmaz.
 - **Ayarlar > Otomatik güncelle** ile kapatabilir, **Güncellemeleri denetle** ile elle bakabilirsin.
 
-Otomatik güncelleme 0.4.0 ile geldi. Daha eski bir sürüm kullanıyorsan yenisini bir kez elle indir.
+Otomatik güncelleme 0.4.0 ile geldi. Daha eski bir sürüm kullanıyorsan yenisini bir kez elle indir. 0.5.0 ve 0.5.1 bazı bilgisayarlarda açılırken çöker; bunlardan biri varsa da en yeni sürümü elle indir.
 
 ## Bilinen sınırlar
 
@@ -76,7 +77,7 @@ Otomatik güncelleme 0.4.0 ile geldi. Daha eski bir sürüm kullanıyorsan yenis
 
 ## Derleme
 
-Rust ve MinGW-w64 gerekir:
+Rust 1.97.1 ve MinGW-w64 gerekir. Daha yeni Rust ile derlersen `python3 araclar/denetle.py stratus-bridge.exe` çalıştırarak exe'yi denetle:
 
 ```
 rustup target add x86_64-pc-windows-gnu
@@ -89,7 +90,7 @@ Testler: `cargo test`
 
 1. `Cargo.toml` içindeki sürümü artır, `cargo check` ile `Cargo.lock` dosyasını güncelle.
 2. `notlar/v1.2.3.md` adıyla sürüm notunu ekle ve `main` dalına gönder.
-3. **Actions > Yayınla > Run workflow** ile çalıştır. GitHub testleri yapar, exe'yi derler ve Releases'a koyar.
+3. **Actions > Yayınla > Run workflow** ile çalıştır. GitHub testleri yapar, exe'yi derler, gerçek Windows'ta açmayı dener ve Releases'a koyar.
 
 Yayınlanan sürüm otomatik güncellemesi açık olan herkese gider.
 

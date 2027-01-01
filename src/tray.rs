@@ -16,12 +16,13 @@ const WM_TRAY: u32 = WM_APP + 1;
 const WM_STATE: u32 = WM_APP + 2;
 const WM_SHOW: u32 = WM_APP + 3;
 const WM_CLOSED: u32 = WM_APP + 4;
-const WM_LOW: u32 = WM_APP + 5;
+const WM_NOTE: u32 = WM_APP + 5;
 const WM_PING: u32 = WM_APP + 6;
 const CLASS: &str = "StratusBridgeTray";
 static TASKBAR: AtomicU32 = AtomicU32::new(0);
 static HWND_: AtomicIsize = AtomicIsize::new(0);
 static OPEN: Mutex<Option<Sender<()>>> = Mutex::new(None);
+static NOTE: Mutex<Option<(String, String)>> = Mutex::new(None);
 static MAIN: AtomicU32 = AtomicU32::new(0);
 
 fn battery_text() -> String {
@@ -107,7 +108,12 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         WM_SHOW => show(),
         WM_ENDSESSION if wp != 0 => crate::hidhide::release(),
         WM_CLOSED => closed_note(hwnd),
-        WM_LOW => balloon(hwnd, &format!("Kolun pili %{}", battery().unwrap_or(0)), "Kolu yakında şarj et."),
+        WM_NOTE => {
+            let n = NOTE.lock().unwrap().take();
+            if let Some((title, text)) = n {
+                balloon(hwnd, &title, &text);
+            }
+        }
         WM_STATE => notify(hwnd, NIM_MODIFY),
         WM_DESTROY => {
             notify(hwnd, NIM_DELETE);
@@ -166,8 +172,10 @@ fn post(msg: u32) {
 pub fn refresh() {
     post(WM_STATE);
 }
-pub fn low_battery() {
-    post(WM_LOW);
+/// Simgenin yanında bildirim gösterir
+pub fn note(title: String, text: &str) {
+    *NOTE.lock().unwrap() = Some((title, text.into()));
+    post(WM_NOTE);
 }
 pub fn closed() {
     unsafe { PostMessageW(HWND_.load(Relaxed) as HWND, WM_CLOSED, 0, 0) };

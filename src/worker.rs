@@ -1,5 +1,6 @@
 //! Kolu okuyup sanal Xbox koluna aktaran iş parçacığı.
 use crate::shared::*;
+use crate::chord::Chords;
 use crate::{hid, hidhide, map, settings};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::{Relaxed, SeqCst}};
 use std::{thread::sleep, time::Duration};
@@ -58,6 +59,13 @@ pub fn run(changed: impl Fn()) {
     // Yalnızca geliştirme: kol ve sürücü olmadan gerçek hızda sahte veri
     #[cfg(feature = "selftest")]
     if std::env::args().any(|a| a == "--sahte-kol") {
+        if let Some(s) = std::env::var("STRATUS_KOP").ok().and_then(|s| s.parse().ok()) {
+            for st in [WAITING, CONNECTED].into_iter().cycle() {
+                STATE.store(st, Relaxed);
+                changed();
+                sleep(Duration::from_secs(s));
+            }
+        }
         STATE.store(CONNECTED, Relaxed);
         changed();
         for i in 0u32.. {
@@ -110,12 +118,29 @@ pub fn run(changed: impl Fn()) {
         }
         let mut buf = [0u8; map::REPORT_LEN];
         let mut bus_ok = true;
+        let mut chords = Chords::default();
         while let Some(n) = dev.read(&mut buf).filter(|_| !STOP.load(SeqCst)) {
+            let mut tap = None;
             let (raw, pad) = {
                 let s = settings::CURRENT.lock().unwrap();
-                let Some(raw) = map::read(&buf[..n], &s.center) else { continue };
+                let Some(mut raw) = map::read(&buf[..n], &s.center) else { continue };
+                if s.shortcuts {
+                    let o = chords.feed(raw.pressed);
+                    o.actions.into_iter().for_each(crate::win::press);
+                    if o.tap {
+                        let mut r = raw;
+                        r.pressed = o.pressed | 1 << 8;
+                        tap = Some(map::apply(&r, s.profile(profile_index())));
+                    }
+                    raw.pressed = o.pressed;
+                }
                 (raw, map::apply(&raw, s.profile(profile_index())))
             };
+            if let Some(t) = tap {
+                // Home'un oyuna kısa bir basış olarak gitmesi için
+                let _ = target.as_mut().unwrap().update(&gamepad(t));
+                sleep(Duration::from_millis(60));
+            }
             if target.as_mut().unwrap().update(&gamepad(pad)).is_err() {
                 bus_ok = false;
                 break;
