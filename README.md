@@ -24,10 +24,10 @@ Stratus+ Windows'a Bluetooth ile bağlandığında genel bir oyun kolu olarak g�
 ## Kurulum
 
 1. Kolu Windows'un Bluetooth ayarlarından eşleştir.
-2. [Releases](https://github.com/KayaJR356/stratus-bridge/releases/latest) sayfasından `stratus-bridge.exe` dosyasını indirip aç.
+2. [Releases](https://github.com/KayaJR356/stratus-bridge/releases/latest) sayfasından `stratus-bridge.exe` dosyasını indir, kalıcı bir klasöre koy ve aç. Program Files yerine kendi klasörlerinden birini seç, yoksa program kendini güncelleyemez.
 3. Sürücü istenirse **İndir ve kur** düğmesine bas ve kurulumu tamamla.
 
-Program imzasız olduğu için Windows ilk açılışta uyarı gösterebilir.
+Program imzasız olduğu için Windows ilk açılışta uyarı gösterebilir. Pencereyi kapatınca program saatin yanındaki simgede çalışmaya devam eder; tamamen kapatmak için simgeye sağ tıklayıp **Çıkış**'ı seç.
 
 ### Kullanılan sürücüler
 
@@ -40,9 +40,15 @@ Program imzasız olduğu için Windows ilk açılışta uyarı gösterebilir.
 
 ## Güncelleme
 
-Program açılışta ve altı saatte bir bu depodaki son sürümü denetler. Yeni sürümü indirir, GitHub'ın verdiği SHA-256 değeriyle doğrular ve yalnızca pencere ile kol kapalıyken yeniden başlar; oyunu bölmez. Ayarlar'dan kapatılabilir veya elle denetlenebilir.
+Program yeni sürümleri [Releases](https://github.com/KayaJR356/stratus-bridge/releases) sayfasından kendisi bulur ve kurar.
 
-Yeni sürüm yayınlamak için `Cargo.toml` içindeki sürümü artır, derle ve `v1.2.3` biçiminde bir etiketle `stratus-bridge.exe` adlı dosyayı sürüme ekle. Etiket ile dosyanın sürümü uyuşmazsa program güncellemeyi kurmaz.
+- Açılışta ve altı saatte bir denetler, yeni sürümü arka planda indirir.
+- Oyunu bölmez: pencere kapalıyken ve kol en az iki dakikadır bağlı değilken yeni sürüme geçer.
+- Beklemek istemezsen pencerede çıkan **Yeniden başlat** düğmesine bas.
+- İndirilen dosya GitHub'ın verdiği SHA-256 değeriyle ve sürüm numarasıyla doğrulanır, uyuşmazsa kurulmaz.
+- **Ayarlar > Otomatik güncelle** ile kapatabilir, **Güncellemeleri denetle** ile elle bakabilirsin.
+
+Otomatik güncelleme 0.4.0 ile geldi. Daha eski bir sürüm kullanıyorsan yenisini bir kez elle indir.
 
 ## Bilinen sınırlar
 
@@ -62,6 +68,12 @@ cargo build --release --target x86_64-pc-windows-gnu
 ```
 
 Testler: `cargo test`
+
+### Yeni sürüm yayınlama
+
+1. `Cargo.toml` içindeki sürümü artır ve derle.
+2. Releases bölümünde `v1.2.3` biçiminde bir etiketle sürüm oluştur.
+3. Dosyayı `stratus-bridge.exe` adıyla ekle. Taslak ve ön sürümler kullanıcılara gitmez.
 
 `vendor/eframe`, [eframe](https://github.com/emilk/egui) 0.31.1'in bekleme davranışı için tek satır değiştirilmiş kopyasıdır (MIT veya Apache-2.0).
 
