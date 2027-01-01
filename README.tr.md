@@ -90,4 +90,8 @@ Otomatik güncelleme 0.4.0 ile geldi. Daha eski bir sürüm kullanıyorsan yenis
 
 Derleme ve sürüm yayınlama adımları [GELISTIRME.md](GELISTIRME.md) dosyasında.
 
+## Lisans
+
+[MIT](LICENSE). `vendor/eframe` kendi lisansıyla gelir (MIT veya Apache-2.0).
+
 Bu bağımsız bir projedir. SteelSeries, Microsoft veya Nefarius ile bağlantısı yoktur.

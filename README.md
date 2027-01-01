@@ -90,4 +90,8 @@ Automatic updates arrived in 0.4.0. If you have an older version, download the n
 
 Build and release steps are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## License
+
+[MIT](LICENSE). `vendor/eframe` keeps its own license (MIT or Apache-2.0).
+
 This is an independent project. It is not affiliated with SteelSeries, Microsoft or Nefarius.
