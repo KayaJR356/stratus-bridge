@@ -1,4 +1,5 @@
 //! Yeni sürümü GitHub'dan bulur, doğrular ve çalışan programın yerine koyar.
+use crate::i18n::{tr, trf};
 use crate::release::{self, Release, MAX_SIZE, REPO};
 use crate::shared::*;
 use crate::{net, settings, tray};
@@ -45,12 +46,12 @@ fn latest() -> Result<Option<Release>, String> {
 fn fetch(r: &Release) -> Result<(), String> {
     let data = net::get("github.com", &r.path(), r.size.min(MAX_SIZE) as usize, |p| set_update(Update::Downloading(p))).map_err(|e| e.to_string())?;
     if !net::sha256_is(&data[..], &r.sha256) {
-        return Err("İnen güncelleme doğrulanamadı, kurulmadı.".into());
+        return Err(tr("İnen güncelleme doğrulanamadı, kurulmadı.").into());
     }
     if !r.marked_in(&data) {
-        return Err(format!("Yayınlanan dosya {} sürümü değil, kurulmadı.", r.name()));
+        return Err(trf("Yayınlanan dosya {} sürümü değil, kurulmadı.", &[&r.name()]));
     }
-    swap(&data).map_err(|e| format!("Güncelleme kurulamadı, mevcut sürüm çalışmaya devam ediyor. ({e})"))
+    swap(&data).map_err(|e| trf("Güncelleme kurulamadı, mevcut sürüm çalışmaya devam ediyor. ({})", &[&e]))
 }
 
 /// Windows çalışan bir exe'nin silinmesine izin vermez ama taşınmasına verir.
@@ -92,7 +93,7 @@ fn replace(data: &[u8], exe: &Path, new: &Path, old: &Path) -> std::io::Result<(
         f.write_all(data)?;
         f.sync_all()
     };
-    let probe = || if works(new) { Ok(()) } else { Err(std::io::Error::other("yeni sürüm bu bilgisayarda açılmadı")) };
+    let probe = || if works(new) { Ok(()) } else { Err(std::io::Error::other(tr("yeni sürüm bu bilgisayarda açılmadı"))) };
     let r = write().and_then(|_| probe()).and_then(|_| std::fs::rename(exe, old)).and_then(|_| {
         std::fs::rename(new, exe).inspect_err(|_| {
             // Yarıda kaldı: çalışan sürümü yerine geri koy
@@ -139,7 +140,7 @@ pub fn restart() {
     }
     match c.spawn() {
         Ok(_) => tray::quit(),
-        Err(e) => set_update(Update::Failed(format!("Yeni sürüm başlatılamadı. Programı kapatıp aç. ({e})"))),
+        Err(e) => set_update(Update::Failed(trf("Yeni sürüm başlatılamadı. Programı kapatıp aç. ({})", &[&e]))),
     }
 }
 

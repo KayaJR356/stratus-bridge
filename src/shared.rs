@@ -1,4 +1,5 @@
 //! İş parçacıkları arasında paylaşılan durum.
+use crate::i18n::tr;
 use crate::map::{Pad, Raw};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::Relaxed};
 use std::sync::Mutex;
@@ -100,12 +101,39 @@ pub fn set_install(which: usize, i: Install) {
     repaint();
 }
 
+/// Hata metinleri oluştuğu dilde saklanır; dil değişince eski dilde kalmasınlar.
+pub fn drop_errors() {
+    for i in INSTALL.lock().unwrap().iter_mut().filter(|i| matches!(i, Install::Failed(_))) {
+        *i = Install::Idle;
+    }
+    let mut u = UPDATE.lock().unwrap();
+    if matches!(*u, Update::Failed(_)) {
+        *u = Update::Idle;
+    }
+}
+
 pub fn status() -> (&'static str, [u8; 3]) {
     match state() {
-        CONNECTED | CONNECTED_SHARED => ("Kol bağlı", [0x3F, 0xC2, 0x82]),
-        WAITING => ("Kol bekleniyor", [0xE5, 0xAE, 0x45]),
-        NO_BUS => ("Sürücü gerekli", [0xE8, 0x64, 0x5A]),
-        BUS_ERROR => ("Sürücü yanıt vermiyor", [0xE8, 0x64, 0x5A]),
-        _ => ("Başlatılıyor", [0x8A, 0x93, 0x9C]),
+        CONNECTED | CONNECTED_SHARED => (tr("Kol bağlı"), [0x3F, 0xC2, 0x82]),
+        WAITING => (tr("Kol bekleniyor"), [0xE5, 0xAE, 0x45]),
+        NO_BUS => (tr("Sürücü gerekli"), [0xE8, 0x64, 0x5A]),
+        BUS_ERROR => (tr("Sürücü yanıt vermiyor"), [0xE8, 0x64, 0x5A]),
+        _ => (tr("Başlatılıyor"), [0x8A, 0x93, 0x9C]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn errors_dropped_on_language_change() {
+        *INSTALL.lock().unwrap() = [Install::Failed("x".into()), Install::Reboot];
+        *UPDATE.lock().unwrap() = Update::Failed("x".into());
+        drop_errors();
+        assert_eq!(*INSTALL.lock().unwrap(), [Install::Idle, Install::Reboot]);
+        assert_eq!(*UPDATE.lock().unwrap(), Update::Idle);
+        *UPDATE.lock().unwrap() = Update::Ready("1.0.0".into());
+        drop_errors();
+        assert_eq!(*UPDATE.lock().unwrap(), Update::Ready("1.0.0".into()));
     }
 }

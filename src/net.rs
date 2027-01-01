@@ -1,4 +1,5 @@
 //! WinHTTP ile güvenli (HTTPS) indirme.
+use crate::i18n::{tr, trf};
 use crate::win::w;
 use sha2::{Digest, Sha256};
 use std::{fmt, io::Read, ptr};
@@ -14,9 +15,9 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Error::Link(c) => write!(f, "Bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene. (kod {c})"),
-            Error::Http(c) => write!(f, "Sunucu yanıt vermedi (HTTP {c}). Biraz sonra tekrar dene."),
-            Error::TooBig => write!(f, "İnen dosya beklenenden farklı, işlem durduruldu."),
+            Error::Link(c) => f.write_str(&trf("Bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene. (kod {})", &[c])),
+            Error::Http(c) => f.write_str(&trf("Sunucu yanıt vermedi (HTTP {}). Biraz sonra tekrar dene.", &[c])),
+            Error::TooBig => f.write_str(tr("İnen dosya beklenenden farklı, işlem durduruldu.")),
         }
     }
 }
