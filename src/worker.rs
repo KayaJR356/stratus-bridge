@@ -29,7 +29,7 @@ fn gamepad(p: map::Pad) -> XGamepad {
     }
 }
 
-/// Çalışan iş parçacığının numarası; 0 ise durdu
+/// Kol açıkken okuyan iş parçacığının numarası; 0 ise kol açık değil
 static THREAD: AtomicU32 = AtomicU32::new(0);
 static STOP: AtomicBool = AtomicBool::new(false);
 
@@ -37,6 +37,9 @@ static STOP: AtomicBool = AtomicBool::new(false);
 pub fn stop() {
     STOP.store(true, SeqCst);
     let id = THREAD.load(SeqCst);
+    if id == 0 {
+        return;
+    }
     unsafe {
         let h = OpenThread(THREAD_TERMINATE, 0, id);
         for _ in 0..50 {
@@ -52,12 +55,6 @@ pub fn stop() {
 }
 
 pub fn run(changed: impl Fn()) {
-    THREAD.store(unsafe { GetCurrentThreadId() }, SeqCst);
-    feed(changed);
-    THREAD.store(0, SeqCst);
-}
-
-fn feed(changed: impl Fn()) {
     // Yalnızca geliştirme: kol ve sürücü olmadan gerçek hızda sahte veri
     #[cfg(feature = "selftest")]
     if std::env::args().any(|a| a == "--sahte-kol") {
@@ -100,7 +97,9 @@ fn feed(changed: impl Fn()) {
                 }
             }
         }
+        THREAD.store(unsafe { GetCurrentThreadId() }, SeqCst);
         let Some(dev) = hid::find() else {
+            THREAD.store(0, SeqCst);
             set(WAITING);
             sleep(Duration::from_secs(1));
             continue;
@@ -130,6 +129,7 @@ fn feed(changed: impl Fn()) {
             target = None;
         }
         drop(dev);
+        THREAD.store(0, SeqCst);
         if STOP.load(SeqCst) {
             return;
         }
