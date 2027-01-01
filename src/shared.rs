@@ -1,0 +1,75 @@
+//! İş parçacıkları arasında paylaşılan durum.
+use crate::map::{Pad, Raw};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use std::sync::Mutex;
+
+pub const STARTING: u32 = 0;
+pub const WAITING: u32 = 1;
+pub const CONNECTED: u32 = 2;
+/// Bağlı, ama gerçek kol diğer programlara kapatılamadı
+pub const CONNECTED_SHARED: u32 = 3;
+pub const NO_BUS: u32 = 4;
+pub const BUS_ERROR: u32 = 5;
+pub static STATE: AtomicU32 = AtomicU32::new(STARTING);
+
+pub fn state() -> u32 {
+    STATE.load(Relaxed)
+}
+
+pub static LIVE: Mutex<Option<(Raw, Pad)>> = Mutex::new(None);
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Install {
+    Idle,
+    /// 0..1
+    Downloading(f32),
+    Running,
+    Reboot,
+    Done,
+    Failed(String),
+}
+/// Kurulabilen sürücüler (INSTALL sırası)
+pub const VIGEM: usize = 0;
+pub const HIDHIDE: usize = 1;
+pub static INSTALL: Mutex<[Install; 2]> = Mutex::new([Install::Idle, Install::Idle]);
+
+/// HidHide durumu
+pub const H_NONE: u32 = 0;
+pub const H_OFF: u32 = 1;
+pub const H_WAIT: u32 = 2;
+/// Gizlendi, ama kolu önceden açmış programlar kol yeniden bağlanana kadar görür
+pub const H_RECONNECT: u32 = 3;
+pub const H_ACTIVE: u32 = 4;
+pub const H_BUSY: u32 = 5;
+pub static HIDE: AtomicU32 = AtomicU32::new(H_NONE);
+
+/// Açık pencere varsa yenilemek ve öne getirmek için
+pub static CTX: Mutex<Option<eframe::egui::Context>> = Mutex::new(None);
+
+/// true iken pencere zaten kendi kendine yenileniyordur. Kol verisi pencereden hızlı
+/// gelir; her veri için istek gönderilirse tıklamalar sırada bekler.
+pub static PENDING: AtomicBool = AtomicBool::new(false);
+
+pub fn repaint() {
+    if PENDING.swap(true, Relaxed) {
+        return;
+    }
+    if let Some(c) = &*CTX.lock().unwrap() {
+        c.request_repaint();
+    }
+}
+
+pub fn set_install(which: usize, i: Install) {
+    INSTALL.lock().unwrap()[which] = i;
+    repaint();
+}
+
+pub fn status() -> (&'static str, [u8; 3]) {
+    match state() {
+        CONNECTED | CONNECTED_SHARED => ("Kol bağlı", [0x3F, 0xC2, 0x82]),
+        WAITING => ("Kol bekleniyor", [0xE5, 0xAE, 0x45]),
+        NO_BUS => ("Sürücü gerekli", [0xE8, 0x64, 0x5A]),
+        BUS_ERROR => ("Sürücü yanıt vermiyor", [0xE8, 0x64, 0x5A]),
+        _ => ("Başlatılıyor", [0x8A, 0x93, 0x9C]),
+    }
+}
