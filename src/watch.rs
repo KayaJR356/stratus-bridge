@@ -1,5 +1,5 @@
 //! Öndeki oyunu ve kolun pilini izler.
-use crate::chord::{Link, Note};
+use crate::chord::{Link, Note, ProfileNote};
 use crate::shared::*;
 use crate::{hidhide, settings, tray};
 use std::collections::BTreeMap;
@@ -117,6 +117,7 @@ pub fn start() {
         let mut wait = 0;
         let mut warned = false;
         let mut link = Link::default();
+        let mut profile = ProfileNote::default();
         loop {
             let (own, p) = front();
             let changed = OWN_FRONT.swap(own, Relaxed) != own;
@@ -147,6 +148,13 @@ pub fn start() {
                 }
             } else {
                 wait -= 1;
+            }
+            let connected = matches!(state(), CONNECTED | CONNECTED_SHARED);
+            if !own && connected && profile.tick(p) {
+                let s = settings::CURRENT.lock().unwrap();
+                if s.notify {
+                    tray::note(format!("{} profili etkin", s.profile(p).name), "Tuşlar ve ayarlar bu oyuna göre değişti.");
+                }
             }
             let note = link.tick(matches!(state(), CONNECTED | CONNECTED_SHARED), crate::shared::battery());
             // Pencere öndeyken durum zaten ekranda

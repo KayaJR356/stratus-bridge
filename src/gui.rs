@@ -480,7 +480,7 @@ impl App {
             ui.add_space(6.0);
             toggle(ui, &mut self.s.close_to_tray, "Pencere kapanınca çalışmaya devam et", "Kapalıysa pencereyi kapatmak programı da kapatır ve kol oyunda çalışmaz.");
             ui.add_space(6.0);
-            toggle(ui, &mut self.s.notify, "Bağlantı bildirimleri", "Kol bağlanınca ve kopunca pil yüzdesiyle haber verir.");
+            toggle(ui, &mut self.s.notify, "Bildirimler", "Kol bağlanınca, kopunca ve oyun profili devreye girince haber verir.");
             ui.add_space(6.0);
             toggle(ui, &mut self.s.shortcuts, "Home kısayolları", "Home basılıyken: yukarı/aşağı ses, sol sessiz, sağ oynat/duraklat, X ekran görüntüsü.");
             if let Some(e) = self.error {

@@ -90,9 +90,53 @@ impl Link {
     }
 }
 
+/// Saniyede bir çağrılır. Oyun 2 saniye önde kalınca bir kez haber verir;
+/// oyundan kısa süre çıkıp dönünce tekrarlamaz.
+#[derive(Default)]
+pub struct ProfileNote {
+    now: usize,
+    count: u32,
+    told: usize,
+}
+
+impl ProfileNote {
+    pub fn tick(&mut self, profile: usize) -> bool {
+        if profile != self.now {
+            self.now = profile;
+            self.count = 0;
+        }
+        self.count = self.count.saturating_add(1);
+        if profile == 0 {
+            if self.count >= 60 {
+                self.told = 0;
+            }
+            return false;
+        }
+        let tell = self.count >= 2 && self.told != profile;
+        if tell {
+            self.told = profile;
+        }
+        tell
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn profile_notes() {
+        let mut n = ProfileNote::default();
+        let mut run = |p: usize, secs: u32| (0..secs).filter(|_| n.tick(p)).count();
+        assert_eq!(run(0, 5), 0);
+        assert_eq!(run(1, 1), 0);
+        assert_eq!(run(1, 30), 1);
+        // Kısa süre masaüstüne çıkıp dönmek
+        assert_eq!((run(0, 20), run(1, 30)), (0, 0));
+        assert_eq!(run(2, 5), 1);
+        assert_eq!(run(1, 5), 1);
+        // Oyun kapandı, sonra yeniden açıldı
+        assert_eq!((run(0, 61), run(1, 5)), (0, 1));
+    }
     const UP: u16 = 1 << 11;
     #[test]
     fn home_alone_is_tap() {

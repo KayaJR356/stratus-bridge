@@ -14,7 +14,7 @@ Stratus+ Windows'a Bluetooth ile bağlandığında genel bir oyun kolu olarak g�
 - Tuşlara farklı görev atama
 - Ölü bölge, tepki eğrisi, ters eksen ve tetik aralığı ayarı
 - Kayan analoglar için kalibrasyon
-- Pil göstergesi, düşük pil uyarısı ve bağlantı bildirimleri
+- Pil göstergesi, düşük pil uyarısı, bağlantı ve profil bildirimleri
 - Home tuşuyla ses, oynat/duraklat ve ekran görüntüsü kısayolları (isteğe bağlı)
 - Windows ile başlatma ve arka planda çalışma
 - Gerçek kolu diğer programlardan gizleme (HidHide ile, isteğe bağlı)
