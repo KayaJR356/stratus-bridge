@@ -27,6 +27,7 @@ pub struct Settings {
     pub close_to_tray: bool,
     /// Gerçek kolu HidHide ile gizle
     pub hide: bool,
+    pub auto_update: bool,
 }
 
 const STICK: Stick = Stick { dead: 5, curve: 0, invert_y: false };
@@ -38,6 +39,7 @@ pub const DEFAULT: Settings = Settings {
     map: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
     close_to_tray: true,
     hide: false,
+    auto_update: true,
 };
 
 pub static CURRENT: Mutex<Settings> = Mutex::new(DEFAULT);
@@ -51,8 +53,8 @@ impl Settings {
         let s = |n: &str, k: &Stick| format!("{n}_olu={}\n{n}_egri={}\n{n}_ters_y={}\n", k.dead, k.curve, k.invert_y as u8);
         let map: Vec<String> = self.map.iter().map(|m| m.to_string()).collect();
         format!(
-            "{}{}tetik_bas={}\ntetik_son={}\ntuslar={}\ntepside_kal={}\ngizle={}\n",
-            s("sol", &self.left), s("sag", &self.right), self.trig_lo, self.trig_hi, map.join(","), self.close_to_tray as u8, self.hide as u8
+            "{}{}tetik_bas={}\ntetik_son={}\ntuslar={}\ntepside_kal={}\ngizle={}\noto_guncelle={}\n",
+            s("sol", &self.left), s("sag", &self.right), self.trig_lo, self.trig_hi, map.join(","), self.close_to_tray as u8, self.hide as u8, self.auto_update as u8
         )
     }
 
@@ -78,6 +80,7 @@ impl Settings {
                 "sag_ters_y" => r.right.invert_y = n == 1,
                 "tetik_bas" => r.trig_lo = n.min(45),
                 "tetik_son" => r.trig_hi = n.clamp(50, 100),
+                "oto_guncelle" => r.auto_update = n == 1,
                 "gizle" => r.hide = n == 1,
                 "tepside_kal" => r.close_to_tray = n == 1,
                 _ => {}
@@ -117,6 +120,7 @@ mod tests {
         s.map[0] = 17;
         s.close_to_tray = false;
         s.hide = true;
+        s.auto_update = false;
         assert_eq!(Settings::parse(&s.to_text()), s);
     }
     #[test]

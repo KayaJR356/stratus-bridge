@@ -90,7 +90,13 @@ impl Ctl {
 }
 
 /// Çekirdeğin gördüğü biçimde (\Device\HarddiskVolume..) program yolu
-fn own_path() -> Option<String> {
+pub fn own_path() -> Option<String> {
+    // Güncelleme sırasında dosyanın adı değişir; açılıştaki yol geçerlidir
+    static P: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    P.get_or_init(image_path).clone()
+}
+
+fn image_path() -> Option<String> {
     let mut b = [0u16; 2048];
     let mut n = b.len() as u32;
     let ok = unsafe { QueryFullProcessImageNameW(GetCurrentProcess(), 1, b.as_mut_ptr(), &mut n) };

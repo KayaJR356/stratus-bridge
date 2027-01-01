@@ -15,6 +15,7 @@ Stratus+ Windows'a Bluetooth ile bağlandığında genel bir oyun kolu olarak g�
 - Windows ile başlatma ve arka planda çalışma
 - Gerçek kolu diğer programlardan gizleme (HidHide ile, isteğe bağlı)
 - Gerekli sürücüleri geliştiricisinin sayfasından indirip doğrulama
+- Yeni sürümleri GitHub'dan indirip otomatik güncelleme
 
 | Tuşlar | Analog ve tetik | Ayarlar |
 |---|---|---|
@@ -37,9 +38,15 @@ Program imzasız olduğu için Windows ilk açılışta uyarı gösterebilir.
 
 İndirilen kurucunun SHA-256 değeri programdakiyle eşleşmezse kurulum başlatılmaz.
 
+## Güncelleme
+
+Program açılışta ve altı saatte bir bu depodaki son sürümü denetler. Yeni sürümü indirir, GitHub'ın verdiği SHA-256 değeriyle doğrular ve yalnızca pencere ile kol kapalıyken yeniden başlar; oyunu bölmez. Ayarlar'dan kapatılabilir veya elle denetlenebilir.
+
+Yeni sürüm yayınlamak için `Cargo.toml` içindeki sürümü artır, derle ve `v1.2.3` biçiminde bir etiketle `stratus-bridge.exe` adlı dosyayı sürüme ekle. Etiket ile dosyanın sürümü uyuşmazsa program güncellemeyi kurmaz.
+
 ## Bilinen sınırlar
 
-- Kol Bluetooth'ta titreşim desteklemez.
+- Kolda titreşim yoktur.
 - ViGEmBus artık geliştirilmiyor.
 - Sıkı hile koruması olan oyunlar sanal kolları kabul etmeyebilir.
 - Yalnızca 64 bit Windows 10 ve 11 içindir.

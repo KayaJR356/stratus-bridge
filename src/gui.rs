@@ -150,6 +150,7 @@ impl eframe::App for App {
         CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(Margin { left: 24, right: 24, top: 12, bottom: 20 })).show(ctx, |ui| {
             ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 self.driver(ui);
+                update_banner(ui);
                 match self.tab {
                     Tab::Pad => self.pad_tab(ui, live),
                     Tab::Buttons => self.buttons_tab(ui, live),
@@ -328,6 +329,7 @@ impl App {
             }
         });
         self.hide_card(ui);
+        self.update_card(ui);
         card(ui, |ui| {
             ui.set_width(ui.available_width());
             let row = |ui: &mut Ui, a: &str, b: &str| {
@@ -342,8 +344,45 @@ impl App {
                 STARTING => "Denetleniyor",
                 _ => "Çalışıyor",
             });
-            row(ui, "Titreşim", "Kol Bluetooth'ta desteklemiyor");
-            row(ui, "Sürüm", env!("CARGO_PKG_VERSION"));
+            row(ui, "Titreşim", "Bu kolda yok");
+        });
+    }
+
+    fn update_card(&mut self, ui: &mut Ui) {
+        let u = UPDATE.lock().unwrap().clone();
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            toggle(ui, &mut self.s.auto_update, "Otomatik güncelle", "Yeni sürüm arka planda iner; pencere ve kol kapalıyken kurulur.");
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.label(format!("Sürüm {}", env!("CARGO_PKG_VERSION")));
+                    let text = match &u {
+                        Update::Checking => "Denetleniyor",
+                        Update::Latest => "En yeni sürümü kullanıyorsun",
+                        Update::Downloading(_) => "Yeni sürüm indiriliyor",
+                        Update::Ready(_) => "Yeni sürüm hazır",
+                        Update::Idle | Update::Failed(_) => "GitHub'daki sürümle karşılaştırılır",
+                    };
+                    ui.label(dim(text).small());
+                });
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let busy = matches!(u, Update::Checking | Update::Downloading(_) | Update::Ready(_));
+                    if ui.add_enabled(!busy, Button::new("Güncellemeleri denetle")).clicked() {
+                        platform::check_update();
+                    }
+                });
+            });
+            match &u {
+                Update::Downloading(p) => {
+                    ui.add(ProgressBar::new(*p).desired_height(8.0).fill(ACCENT));
+                }
+                Update::Failed(e) => {
+                    ui.label(RichText::new(e).color(BAD));
+                }
+                _ => {}
+            }
         });
     }
 
@@ -401,6 +440,26 @@ impl App {
             }
         });
     }
+}
+
+/// Yeni sürüm hazırsa her sekmede görünür.
+fn update_banner(ui: &mut Ui) {
+    let Update::Ready(v) = UPDATE.lock().unwrap().clone() else { return };
+    card(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.label(RichText::new(format!("Stratus Bridge {v} hazır")).strong());
+                ui.label(dim("Kol birkaç saniye kopar, sonra kendiliğinden bağlanır."));
+            });
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if primary(ui, "Yeniden başlat").clicked() {
+                    platform::restart();
+                }
+            });
+        });
+    });
+    ui.add_space(4.0);
 }
 
 fn option(ui: &mut Ui, cur: &mut u8, v: u8, name: &str) {
@@ -553,6 +612,7 @@ fn draw_pad(p: &Painter, area: Rect, pad: &Pad) {
 #[cfg(windows)]
 mod platform {
     pub use crate::driver::install;
+    pub use crate::update::{check_now as check_update, restart};
     pub fn sync_hide() {
         std::thread::spawn(crate::hidhide::sync);
     }
@@ -562,6 +622,8 @@ mod platform {
 mod platform {
     pub fn install(_: usize) {}
     pub fn sync_hide() {}
+    pub fn check_update() {}
+    pub fn restart() {}
     pub fn open_bluetooth() {}
     pub fn autostart() -> bool {
         false

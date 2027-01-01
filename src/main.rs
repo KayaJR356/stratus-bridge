@@ -2,6 +2,8 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 mod gui;
 mod map;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod release;
 mod multisz;
 mod settings;
 mod shared;
@@ -12,7 +14,11 @@ mod hid;
 #[cfg(windows)]
 mod hidhide;
 #[cfg(windows)]
+mod net;
+#[cfg(windows)]
 mod tray;
+#[cfg(windows)]
+mod update;
 #[cfg(windows)]
 mod win;
 #[cfg(windows)]
@@ -26,7 +32,9 @@ fn main() {
         let _ = std::fs::write("indirme-testi.txt", format!("{r:?}"));
         return;
     }
-    if !tray::single_instance() {
+    std::hint::black_box(release::MARK);
+    hidhide::own_path();
+    if !tray::single_instance(std::env::args().any(|a| a == "--guncellendi")) {
         return;
     }
     std::panic::set_hook(Box::new(|i| {
@@ -46,6 +54,7 @@ fn main() {
     }
     tray::prepare_main();
     tray::start(tx);
+    update::start();
     // Pencere kapalıyken yalnızca hafif tepsi kısmı çalışır; istenince yeniden açılır.
     loop {
         tray::wait_open(&rx);
@@ -75,6 +84,12 @@ fn main() {
     if let Some(h) = a.get(3).and_then(|s| s.parse().ok()) {
         shared::HIDE.store(h, Relaxed);
         settings::CURRENT.lock().unwrap().hide = h > 1;
+    }
+    match a.get(4).map(|s| s.as_str()) {
+        Some("hazir") => shared::set_update(shared::Update::Ready("0.5.0".into())),
+        Some("iniyor") => shared::set_update(shared::Update::Downloading(0.6)),
+        Some("hata") => shared::set_update(shared::Update::Failed("Bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene. (kod 12029)".into())),
+        _ => {}
     }
     gui::run().unwrap();
 }

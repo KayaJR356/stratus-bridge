@@ -105,11 +105,18 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
 }
 
 /// Zaten çalışan bir kopya varsa onun penceresini açar ve false döner.
-pub fn single_instance() -> bool {
+/// `updated`: güncelleme sonrası açılış; önceki kopyanın kapanmasını bekler.
+pub fn single_instance(updated: bool) -> bool {
     unsafe {
-        CreateMutexW(ptr::null(), 0, w("Local\\StratusBridge").as_ptr());
-        if GetLastError() != ERROR_ALREADY_EXISTS {
-            return true;
+        for _ in 0..if updated { 75 } else { 1 } {
+            let m = CreateMutexW(ptr::null(), 0, w("Local\\StratusBridge").as_ptr());
+            if GetLastError() != ERROR_ALREADY_EXISTS {
+                return true;
+            }
+            CloseHandle(m);
+            if updated {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
         }
         let h = FindWindowW(w(CLASS).as_ptr(), ptr::null());
         if h.is_null() {

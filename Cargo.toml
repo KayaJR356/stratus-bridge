@@ -1,6 +1,6 @@
 [package]
 name = "stratus-bridge"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 
 [features]
@@ -8,6 +8,7 @@ edition = "2021"
 selftest = []
 
 [dependencies]
+serde_json = "1"
 eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow"] }
 
 [target.'cfg(not(windows))'.dependencies]

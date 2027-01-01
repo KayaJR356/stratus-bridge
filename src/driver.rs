@@ -1,13 +1,12 @@
 //! ViGEmBus'ı resmî adresten indirir, doğrular ve kurucusunu başlatır.
 use crate::shared::{set_install, state, Install, BUS_ERROR, HIDHIDE, INSTALL, NO_BUS};
+use crate::net;
 use crate::win::w;
-use sha2::{Digest, Sha256};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
-use std::{mem, ptr};
+use std::mem;
 use windows_sys::Win32::Foundation::*;
-use windows_sys::Win32::Networking::WinHttp::*;
 use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
 use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::Shell::*;
@@ -38,62 +37,11 @@ const PACKAGES: [Package; 2] = [
     },
 ];
 
-struct Net(*mut core::ffi::c_void);
-impl Drop for Net {
-    fn drop(&mut self) {
-        unsafe { WinHttpCloseHandle(self.0) };
-    }
-}
-fn net(h: *mut core::ffi::c_void) -> Result<Net, String> {
-    if h.is_null() { Err(net_err()) } else { Ok(Net(h)) }
-}
-fn net_err() -> String {
-    format!("İndirilemedi. İnternet bağlantını kontrol edip tekrar dene. (kod {})", unsafe { GetLastError() })
-}
-
-fn fetch(pkg: &Package, progress: impl Fn(f32)) -> Result<Vec<u8>, String> {
-    unsafe {
-        let s = net(WinHttpOpen(w("StratusBridge").as_ptr(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, ptr::null(), ptr::null(), 0))?;
-        WinHttpSetTimeouts(s.0, 15_000, 15_000, 30_000, 30_000);
-        let c = net(WinHttpConnect(s.0, w(HOST).as_ptr(), INTERNET_DEFAULT_HTTPS_PORT, 0))?;
-        let r = net(WinHttpOpenRequest(c.0, w("GET").as_ptr(), w(pkg.path).as_ptr(), ptr::null(), ptr::null(), ptr::null(), WINHTTP_FLAG_SECURE))?;
-        if WinHttpSendRequest(r.0, ptr::null(), 0, ptr::null(), 0, 0, 0) == 0 || WinHttpReceiveResponse(r.0, ptr::null_mut()) == 0 {
-            return Err(net_err());
-        }
-        let (mut code, mut len) = (0u32, 4u32);
-        WinHttpQueryHeaders(r.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, ptr::null(), &mut code as *mut _ as *mut _, &mut len, ptr::null_mut());
-        if code != 200 {
-            return Err(format!("İndirme sunucusu yanıt vermedi (HTTP {code}). Biraz sonra tekrar dene."));
-        }
-        let mut out = Vec::with_capacity(pkg.size);
-        let mut buf = vec![0u8; 64 * 1024];
-        loop {
-            let mut n = 0u32;
-            if WinHttpReadData(r.0, buf.as_mut_ptr() as *mut _, buf.len() as u32, &mut n) == 0 {
-                return Err(net_err());
-            }
-            if n == 0 {
-                return Ok(out);
-            }
-            out.extend_from_slice(&buf[..n as usize]);
-            if out.len() > pkg.size {
-                return Err("İnen dosya beklenenden farklı, kurulum durduruldu.".into());
-            }
-            progress(out.len() as f32 / pkg.size as f32);
-        }
-    }
-}
-
-fn verify(pkg: &Package, mut r: impl Read) -> bool {
-    let mut h = Sha256::new();
-    std::io::copy(&mut r, &mut h).is_ok() && h.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>() == pkg.sha256
-}
-
 /// Dosyayı yazar ve doğrulanmış hâlini değiştirilemeyecek şekilde açık tutar.
 pub fn download(which: usize, progress: impl Fn(f32)) -> Result<(PathBuf, std::fs::File), String> {
     let pkg = &PACKAGES[which];
-    let data = fetch(pkg, progress)?;
-    if !verify(pkg, &data[..]) {
+    let data = net::get(HOST, pkg.path, pkg.size, progress).map_err(|e| e.to_string())?;
+    if !net::sha256_is(&data[..], pkg.sha256) {
         return Err("İnen dosya doğrulanamadı, kurulum durduruldu. Tekrar dene.".into());
     }
     let dir = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("Kullanıcı klasörü bulunamadı.")?).join("StratusBridge");
@@ -106,7 +54,7 @@ pub fn download(which: usize, progress: impl Fn(f32)) -> Result<(PathBuf, std::f
     };
     write().map_err(|e| format!("Dosya kaydedilemedi: {e}"))?;
     let hold = std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(&path).map_err(|e| format!("Dosya açılamadı: {e}"))?;
-    if !verify(pkg, &hold) {
+    if !net::sha256_is(&hold, pkg.sha256) {
         return Err("Kaydedilen dosya doğrulanamadı, kurulum durduruldu.".into());
     }
     Ok((path, hold))

@@ -33,6 +33,23 @@ pub const VIGEM: usize = 0;
 pub const HIDHIDE: usize = 1;
 pub static INSTALL: Mutex<[Install; 2]> = Mutex::new([Install::Idle, Install::Idle]);
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum Update {
+    Idle,
+    Checking,
+    Latest,
+    Downloading(f32),
+    /// Yeni sürüm yerinde, yeniden başlatma bekliyor
+    Ready(String),
+    Failed(String),
+}
+pub static UPDATE: Mutex<Update> = Mutex::new(Update::Idle);
+
+pub fn set_update(u: Update) {
+    *UPDATE.lock().unwrap() = u;
+    repaint();
+}
+
 /// HidHide durumu
 pub const H_NONE: u32 = 0;
 pub const H_OFF: u32 = 1;
