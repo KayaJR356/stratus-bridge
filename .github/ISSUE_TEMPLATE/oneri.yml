@@ -1,0 +1,9 @@
+name: Özellik öner
+description: Eklenmesini istediğin bir şey varsa
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes:
+      label: Ne eklensin ve ne işine yarayacak?
+    validations:
+      required: true

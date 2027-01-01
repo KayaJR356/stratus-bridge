@@ -1,0 +1,15 @@
+# Her birleştirme isteğinde mantık testleri
+name: Test
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          rustup toolchain install 1.97.1 --profile minimal
+          cargo +1.97.1 test --locked

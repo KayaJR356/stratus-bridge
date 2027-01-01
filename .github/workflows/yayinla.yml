@@ -1,6 +1,12 @@
-# Actions > Yayınla > Run workflow: Cargo.toml'daki sürümü derler ve Releases'a koyar.
+# Ana dala bir birleştirme isteği (PR) alınınca, Cargo.toml'daki sürüm henüz yayınlanmamışsa
+# exe'yi derler, gerçek Windows'ta dener ve Releases'a koyar. Elle de çalıştırılabilir:
+# Actions > Yayınla > Run workflow.
 name: Yayınla
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [closed]
+    branches: [main]
 
 permissions:
   contents: read
@@ -10,15 +16,21 @@ concurrency: yayinla
 env:
   # Sabit tutulur: 1.101 ile Ubuntu'daki MinGW birlikte açılışta çöken exe üretiyor.
   RUST: 1.97.1
+  COMMIT: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
 
 jobs:
   derle:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     outputs:
       v: ${{ steps.s.outputs.v }}
+      yeni: ${{ steps.s.outputs.yeni }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
       - name: Sürümü oku
         id: s
         env:
@@ -27,15 +39,18 @@ jobs:
           v=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' Cargo.toml | head -1)
           test -n "$v"
           if gh release view "v$v" >/dev/null 2>&1; then
-            echo "::error::v$v zaten yayında. Cargo.toml içindeki sürümü artır."
-            exit 1
+            echo "::notice::v$v zaten yayında, yeni sürüm yok."
+            echo "yeni=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           if [ ! -s "notlar/v$v.md" ]; then
             echo "::error::notlar/v$v.md yok. Sürüm notunu ekle."
             exit 1
           fi
           echo "v=$v" >> "$GITHUB_OUTPUT"
+          echo "yeni=true" >> "$GITHUB_OUTPUT"
       - name: Araçlar
+        if: steps.s.outputs.yeni == 'true'
         run: |
           sudo apt-get update -q
           sudo apt-get install -yq gcc-mingw-w64-x86-64
@@ -43,8 +58,10 @@ jobs:
           rustup default "$RUST"
           rustup target add x86_64-pc-windows-gnu
       - name: Test
+        if: steps.s.outputs.yeni == 'true'
         run: cargo test --locked
       - name: Derle
+        if: steps.s.outputs.yeni == 'true'
         env:
           RUSTFLAGS: -Ctarget-feature=+crt-static
           V: ${{ steps.s.outputs.v }}
@@ -60,6 +77,7 @@ jobs:
           fi
           sha256sum stratus-bridge.exe
       - uses: actions/upload-artifact@v4
+        if: steps.s.outputs.yeni == 'true'
         with:
           name: exe
           path: stratus-bridge.exe
@@ -68,6 +86,7 @@ jobs:
   # Gerçek Windows'ta açılmayan sürüm yayınlanmaz.
   dene:
     needs: derle
+    if: needs.derle.outputs.yeni == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -94,6 +113,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
       - uses: actions/download-artifact@v4
         with:
           name: exe
@@ -101,4 +122,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ needs.derle.outputs.v }}
-        run: gh release create "v$V" stratus-bridge.exe --target "$GITHUB_SHA" --title "Stratus Bridge $V" --notes-file "notlar/v$V.md" --latest
+        run: gh release create "v$V" stratus-bridge.exe --target "$COMMIT" --title "Stratus Bridge $V" --notes-file "notlar/v$V.md" --latest

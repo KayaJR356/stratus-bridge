@@ -1,0 +1,26 @@
+name: Hata bildir
+description: Bir şey çalışmıyorsa
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: Ne oldu?
+      description: Ne yaptın, ne bekliyordun, ne gördün?
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Stratus Bridge sürümü
+      description: Ayarlar sekmesinde yazar
+    validations:
+      required: true
+  - type: dropdown
+    attributes:
+      label: Windows
+      options: [Windows 11, Windows 10]
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Oyun
+      description: Sorun bir oyundaysa adı
