@@ -16,6 +16,8 @@ mod hid;
 #[cfg(windows)]
 mod hidhide;
 #[cfg(windows)]
+mod instance;
+#[cfg(windows)]
 mod net;
 #[cfg(windows)]
 mod tray;
@@ -38,7 +40,7 @@ fn main() {
     }
     std::hint::black_box(release::MARK);
     hidhide::own_path();
-    if !tray::single_instance(std::env::args().any(|a| a == "--guncellendi")) {
+    if !instance::acquire(std::env::args().any(|a| a == "--guncellendi")) {
         return;
     }
     std::panic::set_hook(Box::new(|i| {

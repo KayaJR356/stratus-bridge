@@ -1,9 +1,12 @@
 //! Kolu okuyup sanal Xbox koluna aktaran iş parçacığı.
 use crate::shared::*;
 use crate::{hid, hidhide, map, settings};
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::{Relaxed, SeqCst}};
 use std::{thread::sleep, time::Duration};
 use vigem_client::{Client, TargetId, XButtons, XGamepad, Xbox360Wired};
+
+use windows_sys::Win32::System::Threading::{GetCurrentThreadId, OpenThread, THREAD_TERMINATE};
+use windows_sys::Win32::System::IO::CancelSynchronousIo;
 
 type Target = Xbox360Wired<Client>;
 
@@ -26,7 +29,35 @@ fn gamepad(p: map::Pad) -> XGamepad {
     }
 }
 
+/// Çalışan iş parçacığının numarası; 0 ise durdu
+static THREAD: AtomicU32 = AtomicU32::new(0);
+static STOP: AtomicBool = AtomicBool::new(false);
+
+/// Kolu bırakır ve sanal kolu çıkarır. Bekleyen okuma iptal edilir; en çok 1 saniye sürer.
+pub fn stop() {
+    STOP.store(true, SeqCst);
+    let id = THREAD.load(SeqCst);
+    unsafe {
+        let h = OpenThread(THREAD_TERMINATE, 0, id);
+        for _ in 0..50 {
+            if THREAD.load(SeqCst) == 0 {
+                break;
+            }
+            if !h.is_null() {
+                CancelSynchronousIo(h);
+            }
+            sleep(Duration::from_millis(20));
+        }
+    }
+}
+
 pub fn run(changed: impl Fn()) {
+    THREAD.store(unsafe { GetCurrentThreadId() }, SeqCst);
+    feed(changed);
+    THREAD.store(0, SeqCst);
+}
+
+fn feed(changed: impl Fn()) {
     // Yalnızca geliştirme: kol ve sürücü olmadan gerçek hızda sahte veri
     #[cfg(feature = "selftest")]
     if std::env::args().any(|a| a == "--sahte-kol") {
@@ -58,7 +89,7 @@ pub fn run(changed: impl Fn()) {
     };
     // Kısa kopmalarda oyun kolu kaybetmesin diye sanal kol takılı kalır.
     let mut target: Option<Target> = None;
-    loop {
+    while !STOP.load(SeqCst) {
         if target.is_none() {
             match plug() {
                 Ok(t) => target = Some(t),
@@ -80,7 +111,7 @@ pub fn run(changed: impl Fn()) {
         }
         let mut buf = [0u8; map::REPORT_LEN];
         let mut bus_ok = true;
-        while let Some(n) = dev.read(&mut buf) {
+        while let Some(n) = dev.read(&mut buf).filter(|_| !STOP.load(SeqCst)) {
             let (raw, pad) = {
                 let s = settings::CURRENT.lock().unwrap();
                 let Some(raw) = map::read(&buf[..n], &s.center) else { continue };
@@ -99,6 +130,9 @@ pub fn run(changed: impl Fn()) {
             target = None;
         }
         drop(dev);
+        if STOP.load(SeqCst) {
+            return;
+        }
         set(WAITING);
         sleep(Duration::from_millis(500));
     }

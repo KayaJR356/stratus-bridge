@@ -17,6 +17,7 @@ const WM_STATE: u32 = WM_APP + 2;
 const WM_SHOW: u32 = WM_APP + 3;
 const WM_CLOSED: u32 = WM_APP + 4;
 const WM_LOW: u32 = WM_APP + 5;
+const WM_PING: u32 = WM_APP + 6;
 const CLASS: &str = "StratusBridgeTray";
 static TASKBAR: AtomicU32 = AtomicU32::new(0);
 static HWND_: AtomicIsize = AtomicIsize::new(0);
@@ -110,9 +111,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         WM_STATE => notify(hwnd, NIM_MODIFY),
         WM_DESTROY => {
             notify(hwnd, NIM_DELETE);
-            crate::hidhide::release();
-            // Sanal kol, süreç kapanınca sürücü tarafından çıkarılır.
-            std::process::exit(0);
+            crate::instance::exit();
         }
         m if m != 0 && m == TASKBAR.load(Relaxed) => notify(hwnd, NIM_ADD),
         _ => return DefWindowProcW(hwnd, msg, wp, lp),
@@ -120,30 +119,19 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
     0
 }
 
-/// Zaten çalışan bir kopya varsa onun penceresini açar ve false döner.
-/// `updated`: güncelleme sonrası açılış; önceki kopyanın kapanmasını bekler.
-pub fn single_instance(updated: bool) -> bool {
+/// Çalışan ve yanıt veren kopyanın penceresini açar. Öyle bir kopya yoksa false.
+pub fn show_other() -> bool {
     unsafe {
-        for _ in 0..if updated { 75 } else { 1 } {
-            let m = CreateMutexW(ptr::null(), 0, w("Local\\StratusBridge").as_ptr());
-            if GetLastError() != ERROR_ALREADY_EXISTS {
-                return true;
-            }
-            CloseHandle(m);
-            if updated {
-                std::thread::sleep(std::time::Duration::from_millis(200));
-            }
-        }
         let h = FindWindowW(w(CLASS).as_ptr(), ptr::null());
-        if h.is_null() {
-            crate::win::message("Stratus Bridge'in eski sürümü açık. Saatin yanındaki simgesinden kapatıp tekrar dene.");
-        } else {
-            let mut pid = 0;
-            GetWindowThreadProcessId(h, &mut pid);
-            AllowSetForegroundWindow(pid);
-            PostMessageW(h, WM_SHOW, 0, 0);
+        let mut r = 0usize;
+        if h.is_null() || SendMessageTimeoutW(h, WM_PING, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 1000, &mut r) == 0 {
+            return false;
         }
-        false
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, &mut pid);
+        AllowSetForegroundWindow(pid);
+        PostMessageW(h, WM_SHOW, 0, 0);
+        true
     }
 }
 
